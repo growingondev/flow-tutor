@@ -1,416 +1,721 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>flow-tutor</title>
 <style>
-  :root {
-    --bg: #f7f7f5; --panel: #ffffff; --ink: #1f2328; --muted: #6b7280; --line: #c9ccd1; --soft: #eef0f2;
-    --done: #2f855a; --current: #d97706; --todo: #9ca3af; --bad: #c53030; --accent: #2f6fb5;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #16181c; --panel: #1f2228; --ink: #e6e7ea; --muted: #9aa0a8; --line: #454a52; --soft: #2a2e35; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.6 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-         background: var(--bg); color: var(--ink); display: grid;
-         grid-template-columns: minmax(320px, 1fr) minmax(360px, 460px); grid-template-rows: auto auto 1fr; height: 100vh; }
-  header { grid-column: 1 / -1; padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
-  header h1 { font-size: 17px; margin: 0; }
-  header .meta { color: var(--muted); font-size: 13px; }
-  header .live { margin-left: auto; font-size: 13px; color: var(--muted); }
-  header .live::before { content: "●"; margin-right: 6px; color: var(--done); }
-  header .live.off::before { color: var(--bad); }
-  #banner { grid-column: 1 / -1; display: none; padding: 8px 20px; background: #fdecec; color: var(--bad); font-size: 14px; border-bottom: 1px solid var(--line); }
-  #banner.show { display: block; }
-  #map { overflow: auto; padding: 24px; }
-  #panel { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 20px 24px; }
-  .node rect { fill: var(--panel); stroke-width: 2; rx: 10; cursor: pointer; transition: filter .15s, opacity .3s; }
-  .node:hover rect { filter: brightness(0.96); }
-  .node:focus { outline: none; }
-  .node:focus-visible rect { stroke-width: 4; }
-  .node.done rect { stroke: var(--done); }
-  .node.todo rect { stroke: var(--todo); stroke-dasharray: 5 4; }
-  .node.current rect { stroke: var(--current); stroke-width: 3; animation: glow 1.6s ease-in-out infinite; }
-  .node.selected rect { stroke-width: 4; }
-  .node text { fill: var(--ink); font-size: 15px; pointer-events: none; }
-  .node .sub { fill: var(--muted); font-size: 12px; }
-  .node.fog { opacity: .45; }
-  .node.fog rect { stroke-dasharray: 2 3; }
-  @keyframes glow { 0%,100% { filter: drop-shadow(0 0 0 var(--current)); } 50% { filter: drop-shadow(0 0 9px var(--current)); } }
-  @media (prefers-reduced-motion: reduce) { .node.current rect { animation: none; } }
-  .edge { stroke: var(--line); stroke-width: 2; fill: none; }
-  .edge.back { stroke-dasharray: 6 5; }
-  .edge.hot { stroke: var(--accent); stroke-width: 2.5; }
-  .edge-tag rect { fill: var(--panel); stroke: var(--accent); stroke-width: 1; }
-  .edge-tag text { fill: var(--ink); font-size: 12px; }
-  .conn { list-style: none; padding-left: 0; }
-  .conn li { margin: 2px 0; }
-  .conn a { color: var(--accent); cursor: pointer; text-decoration: none; }
-  .conn .lbl { color: var(--muted); }
-  #panel > h2 { margin: 0 0 6px; font-size: 19px; }
-  .sec { font-size: 13px; color: var(--muted); margin: 18px 0 4px; font-weight: 600; }
-  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
-  .badge.done { color: var(--done); } .badge.current { color: var(--current); } .badge.todo { color: var(--todo); }
-  .badge.bad { color: var(--bad); } .badge.muted { color: var(--muted); }
-  code { font: 13px ui-monospace, Menlo, monospace; background: var(--soft); padding: 1px 4px; border-radius: 4px; }
-  pre { background: var(--soft); padding: 10px 12px; border-radius: 8px; overflow: auto; }
-  pre code { background: none; padding: 0; }
-  ul { padding-left: 20px; margin: 4px 0; }
-  .page { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; }
-  .page h1 { display: none; }
-  .page h2 { font-size: 15px; margin: 18px 0 4px; }
-  .page h3 { font-size: 14px; margin: 14px 0 4px; }
-  .page p { margin: 6px 0; }
-  .page blockquote { margin: 6px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
-  .empty, .note { color: var(--muted); }
-  .checks li.bad { color: var(--bad); }
-  .row { display: flex; gap: 8px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
-  button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:hover { filter: brightness(0.95); }
+/* 외부 글꼴은 불러오지 않는다 (로컬 화면이 밖으로 요청을 보내지 않게). 깔려 있으면 IBM Plex를 쓴다 */
+:root{
+  --page:#0D1316; --surface:#131B1F; --raised:#1A2429; --line:#2A363C; --edge:#46565D; --hot:#E4ECEE;
+  --text:#E4ECEE; --muted:#8FA0A6; --fogt:#83949A;
+  --neon:#B8FF3C; --teal:#5EEAD4; --violet:#A496FF; --fog:#141D21; --todo:#4F6067; --bad:#F4A28C;
+  --okcard:#18242A; --okline:#3E5158; --curcard:#172012; --laneA:#10181C; --laneB:#0F161A;
+  --pk:#E8C46B; --fk:#7FB2FF;
+  --sans:'IBM Plex Sans KR','Apple SD Gothic Neo','Pretendard','Noto Sans KR',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--page);color:var(--text);font-family:var(--sans);-webkit-font-smoothing:antialiased;word-break:keep-all}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,.node:focus-visible,.tile:focus-visible,.stub:focus-visible{outline:2px solid var(--neon);outline-offset:3px}
+code{font-family:var(--mono);font-size:.9em;background:#1F2B30;color:#CFE0E4;padding:1px 5px;border-radius:4px}
+.hidden{display:none!important}
+#app{display:flex;flex-direction:column;height:100vh}
+#banner{padding:10px 32px;background:#2A1712;color:var(--bad);font-size:14px;border-bottom:1px solid #5C2E22}
+header{height:88px;flex:none;padding:0 32px;display:flex;align-items:center;gap:40px;border-bottom:1px solid var(--line);background:var(--surface)}
+header .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+header h1{margin:0;font-size:19px;line-height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header p{margin:0;font-size:13px;color:var(--muted)}
+.prog{width:420px;display:flex;flex-direction:column;gap:8px}
+.prog .top{font-size:13px;color:var(--muted)} .prog .top b{font-size:15px;color:var(--text);font-variant-numeric:tabular-nums}
+.bar{display:flex;gap:3px} .bar span{flex:1;height:8px;border-radius:3px;transition:background-color .4s}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.legend span{display:flex;align-items:center;gap:6px} .legend b{color:var(--text);font-weight:600}
+.sw{width:10px;height:10px;border-radius:3px}
+.c-ok{background:var(--teal)} .c-fog{background:#33434A} .c-sum{background:var(--violet)} .c-cur{background:var(--neon);box-shadow:0 0 10px var(--neon)} .c-todo{border:1.5px dashed var(--todo)}
+.live{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap;background:none;border:0;padding:6px 8px;border-radius:8px}
+.live:hover{background:var(--raised)}
+.dot{width:8px;height:8px;border-radius:4px;flex:none;display:inline-block}
+.dot.cur{background:var(--neon);box-shadow:0 0 8px var(--neon);animation:pulse 1.6s ease-in-out infinite}
+.dot.ok{background:var(--teal)} .dot.fog{background:#4A5A61} .dot.sum{background:var(--violet)} .dot.todo{border:1.5px dashed var(--todo)} .dot.off{background:var(--bad)}
+@keyframes pulse{50%{box-shadow:0 0 2px var(--neon)}}
+.main{flex:1;min-height:0;display:flex}
+nav{width:260px;flex:none;padding:20px 16px;border-right:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:16px;overflow:auto}
+nav .search{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+nav .search input{height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--page);color:var(--text);font:inherit;font-size:13px}
+nav ul{margin:0;padding:0;list-style:none}
+.area-h{width:100%;display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 10px;border-radius:8px;border:0;background:transparent;font-size:14px;font-weight:600;text-align:left}
+.area-h.on,.area-h:hover{background:#1F2B30}
+.area-h small{font-size:12px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.nrow{width:100%;display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 8px;border-radius:6px;border:0;background:transparent;font-size:13px;line-height:18px;color:var(--fogt);text-align:left}
+.nrow.lit{color:var(--text)} .nrow:hover{background:#1A252A} .nrow.sel{background:#22313A;box-shadow:inset 0 0 0 1px var(--todo);color:var(--text)}
+nav .foot{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+nav .foot button{height:36px;padding:0 10px;border:0;border-radius:8px;background:transparent;text-align:left;font-size:14px;font-weight:600}
+nav .foot button:hover{background:#1F2B30}
+.center{flex:1;min-width:0;display:flex;flex-direction:column}
+.toolbar{height:56px;flex:none;padding:0 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line)}
+.crumb{font-size:13px;color:var(--muted)} .crumb b{color:var(--text)}
+.spacer{flex:1}
+.seg{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--surface);border:1px solid var(--line)}
+.seg button{height:32px;padding:0 14px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
+.seg button[aria-pressed=true]{background:#2A3A41;color:var(--text)}
+.seg button:disabled{opacity:.4;cursor:default}
+.focus{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)} .focus input{accent-color:var(--neon);width:16px;height:16px}
+.jump{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--neon);background:rgba(184,255,60,.06);color:var(--neon);font-size:13px;font-weight:600}
+.canvas{flex:1;min-height:0;overflow:auto;position:relative}
+.stage{position:relative;transform-origin:0 0}
+.lane{position:absolute;border-radius:14px;box-shadow:inset 0 0 0 1px #1A242A}
+.lane span{position:absolute;left:16px;top:16px;font-size:13px;font-weight:600;color:var(--muted)}
+svg.edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+svg.edges path{fill:none;stroke:var(--edge);stroke-width:2;stroke-linejoin:round;transition:opacity .2s}
+svg.edges path.back{stroke-dasharray:6 6}
+svg.edges path.hot{stroke:var(--hot);stroke-width:2.5}
+svg.edges path.cur{stroke:#5D7A2A}
+svg.edges path.dim{opacity:.35}
+.node{position:absolute;width:176px;height:80px;padding:12px 14px;border-radius:10px;display:flex;flex-direction:column;justify-content:center;gap:4px;cursor:pointer;transition:opacity .2s,box-shadow .2s,background-color .4s,border-color .4s;overflow:hidden}
+.node .nl{font-size:14px;line-height:20px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.node .ns{font-size:12px;line-height:16px;font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.node.ok{background:var(--okcard);border:1px solid var(--okline)} .node.ok .ns{color:var(--teal)}
+.node.fog,.node.sum{background-color:var(--fog);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 5px,rgba(255,255,255,0) 5px 11px);border:1px solid var(--line);color:#AEBCC1} .node.fog .ns{color:var(--fogt)}
+.node.sum .ns{color:var(--violet);font-weight:600}
+.node.sum::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--violet);animation:load 1.4s ease-in-out infinite alternate}
+.node.bad .ns{color:var(--bad)}
+@keyframes load{to{width:85%}}
+.node.cur{background:var(--curcard);border:2px solid var(--neon);color:#F2FFDF;box-shadow:0 0 0 4px rgba(184,255,60,.14),0 0 32px rgba(184,255,60,.45);overflow:visible} .node.cur .ns{color:var(--neon);font-weight:600}
+.node.todo{background:transparent;border:1.5px dashed var(--todo);color:var(--fogt)} .node.todo .ns{color:var(--fogt)}
+.node.sel{outline:2px solid var(--text);outline-offset:4px}
+.node.dim,.stub.dim{opacity:.38}
+.node:hover{filter:brightness(1.15)}
+.stub{position:absolute;height:36px;padding:0 14px;overflow:hidden;text-overflow:ellipsis;border-radius:18px;border:1px dashed var(--todo);background:var(--surface);color:var(--muted);font-size:13px;font-weight:500;display:block;line-height:34px;white-space:nowrap}
+.stub:hover{color:var(--text);border-color:var(--muted)}
+.etag{position:absolute;padding:4px 8px;border-radius:6px;font-size:13px;line-height:16px;font-weight:600;background:#22313A;box-shadow:0 0 0 1px var(--todo);white-space:nowrap;pointer-events:none;overflow:hidden;text-overflow:ellipsis}
+.tile{position:absolute;width:300px;padding:20px 22px;border-radius:14px;display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left;font:inherit;color:inherit;overflow:hidden}
+.tile.ok{background:var(--okcard);border:1px solid var(--okline)}
+.tile.fog,.tile.todo{background-color:var(--fog);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 6px,rgba(255,255,255,0) 6px 12px);border:1px solid var(--line)}
+.tile.todo{background-image:none;background:transparent;border:1.5px dashed var(--todo)}
+.tile.cur{background:var(--curcard);border:2px solid var(--neon);box-shadow:0 0 0 4px rgba(184,255,60,.12),0 0 36px rgba(184,255,60,.35)}
+.tile .th{display:flex;justify-content:space-between;align-items:center} .tile .th b{font-size:20px;line-height:28px}
+.tile .td{font-size:13px;color:var(--muted)} .tile ul{flex:1;min-height:0;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.tile li{display:flex;align-items:center;gap:8px;font-size:13px;line-height:20px;color:var(--fogt);white-space:nowrap} .tile li.lit{color:var(--text)}
+.tile .tc{font-size:12px;color:var(--muted)}
+.tile:hover{filter:brightness(1.12)}
+.mm{position:absolute;right:20px;bottom:20px;display:flex;flex-direction:column;gap:8px;z-index:5}
+.mm .map{width:220px;height:150px;border-radius:10px;background:var(--surface);border:1px solid var(--line);position:relative;overflow:hidden;cursor:pointer}
+.mm .map i{position:absolute;height:6px;border-radius:2px;background:#3A4A51}
+.mm .map i.cur{background:var(--neon)} .mm .map i.lit{background:#8FA0A6}
+.mm .vp{position:absolute;border:1px solid var(--muted);background:rgba(228,236,238,.05);border-radius:3px;pointer-events:none}
+.mm .z{display:flex;gap:4px} .mm .z button{height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:13px}
+.blank{padding:80px 48px;max-width:640px;color:var(--muted);font-size:15px;line-height:24px}
+.blank h2{color:var(--text);font-size:20px;margin:0 0 8px}
+/* 정리 페이지 */
+aside.panel{width:440px;flex:none;border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column}
+aside.panel.wide{width:640px}
+.pscroll{flex:1;min-height:0;overflow:auto;padding:28px 32px 24px;display:flex;flex-direction:column;gap:24px}
+.pills{display:flex;gap:8px;flex-wrap:wrap} .pill{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#22313A;color:#C3D0D4} .pill.o{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.pill.cur{background:rgba(184,255,60,.12);color:var(--neon)} .pill.ok{background:rgba(94,234,212,.1);color:var(--teal)} .pill.sum{background:rgba(164,150,255,.12);color:var(--violet)} .pill.bad{background:rgba(244,162,140,.12);color:var(--bad)}
+.ptitle{margin:10px 0 0;font-size:26px;line-height:34px}
+.psum{margin:10px 0 0;font-size:17px;line-height:27px}
+.sec h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--muted)}
+.conn{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:20px}
+.conn li{display:flex;gap:8px} .conn .k{width:36px;flex:none;color:var(--muted)} .conn a{color:var(--text);font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:#5A6B72;text-underline-offset:3px} .conn .l{color:var(--muted)}
+.hr{height:1px;background:var(--line)}
+.md{font-size:15px;line-height:25px} .md h2{font-size:13px;font-weight:600;color:var(--muted);margin:26px 0 10px} .md h2:first-child{margin-top:0}
+.md p{margin:0 0 10px} .md ol,.md ul{margin:0 0 10px;padding-left:22px} .md li{margin:0 0 6px} .md li ul,.md li ol{margin:6px 0 0;color:var(--muted)}
+.md blockquote{margin:0 0 10px;padding:12px 14px;border-radius:10px;background:var(--raised)}
+.md pre{margin:0 0 10px;padding:12px 14px;border-radius:10px;background:var(--page);overflow:auto;font-size:13px;line-height:20px} .md pre code{background:none;padding:0}
+.md table{border-collapse:collapse;font-size:13px;margin:0 0 10px} .md td,.md th{border:1px solid var(--line);padding:4px 8px;text-align:left}
+.md .analogy{padding:12px 14px;border-radius:10px;background:var(--raised)}
+.ev{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--teal);margin:0 0 10px} .ev.bad{color:var(--bad)}
+.evbad{margin:0 0 10px;padding:0 0 0 20px;font-size:13px;color:var(--bad)}
+.note{padding:14px 16px;border-radius:10px;background:var(--raised);font-size:14px;line-height:22px;color:var(--muted)}
+.note.bad{color:var(--bad)} .note.sum{color:var(--violet)}
+.facts{display:flex;flex-direction:column;gap:12px;font-size:15px;line-height:24px} .facts b{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.pfoot{padding:16px 32px 24px;border-top:1px solid var(--line);display:flex;gap:12px}
+.btn{height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:15px;font-weight:500}
+.btn.light{flex:1;border:0;background:var(--text);color:var(--page);font-weight:700}
+.btn.grow{flex:1}
+.btn:active{transform:scale(.96)}
+.erd{position:relative;margin:6px 0 4px}
+.tbl{position:absolute;width:176px;border-radius:10px;overflow:hidden;background:#121A1E;border:1px solid var(--line);opacity:.75;cursor:default}
+.tbl.mine{background:#14211F;border-color:#2F7A6E;opacity:1}
+.tbl[data-go]{cursor:pointer} .tbl[data-go]:hover{filter:brightness(1.15)}
+.tbl .th{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:13px}
+.tbl.mine .th{border-color:#2F5A55} .tbl .th span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tbl .th small{font-family:var(--sans);font-size:11px;font-weight:600;color:var(--fogt);white-space:nowrap} .tbl.mine .th small{color:var(--teal)}
+.tbl .r{display:flex;justify-content:space-between;align-items:center;gap:6px;height:24px;padding:0 12px;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.tbl .r span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.mine .r{color:#CFE0E4} .tbl .r b{font-family:var(--sans);font-size:10px;white-space:nowrap} .pk{color:var(--pk)} .fk{color:var(--fk)}
+.erdleg{display:flex;gap:12px;font-size:12px;color:var(--muted);font-weight:500} .erdleg b{font-size:10px}
+.empty{padding:28px 32px;color:var(--muted);font-size:15px;line-height:24px}
+#toasts{position:fixed;left:50%;top:100px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.toast{padding:10px 16px;border-radius:10px;background:#22313A;box-shadow:0 0 0 1px var(--todo),0 8px 24px rgba(0,0,0,.4);font-size:14px;transition:opacity .3s}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <h1 id="title">흐름도</h1>
-  <span class="meta" id="meta"></span>
-  <span class="live" id="live"></span>
-</header>
-<div id="banner"></div>
-<div id="map"></div>
-<aside id="panel"><p class="empty">노드를 누르면 내용과 정리 페이지가 나와요.</p></aside>
+<div id="app">
+  <div id="banner" class="hidden"></div>
+  <header>
+    <div class="t"><h1 id="h-title">흐름도</h1><p id="h-prof"></p></div>
+    <div class="prog"><div class="top"><b id="h-count"></b> 노드 이해함</div><div class="bar" id="h-bar"></div><div class="legend" id="h-leg"></div></div>
+    <button class="live" id="h-live"></button>
+  </header>
+  <div class="main">
+    <nav aria-label="구역과 노드">
+      <label class="search">노드 찾기<input type="search" id="q" placeholder="이름으로 찾기"></label>
+      <ul id="tree"></ul>
+      <div class="foot"><button id="open-erd" class="hidden">데이터 구조 (ERD)</button></div>
+    </nav>
+    <div class="center">
+      <div class="toolbar">
+        <div class="seg" id="views" role="group" aria-label="보기"><button data-v="full">전체 흐름</button><button data-v="areas">구역 지도</button><button data-v="flow">노드 흐름</button></div>
+        <span class="crumb" id="crumb"></span><span class="spacer"></span>
+        <button class="jump hidden" id="jump"><span class="dot cur"></span><span></span></button>
+        <label class="focus" id="focus-l"><input type="checkbox" id="focus" checked>고른 노드 주변만 밝게</label>
+      </div>
+      <div class="canvas" id="canvas"><div id="sizer"><div class="stage" id="stage"></div></div>
+        <div class="mm hidden" id="mm"><div class="map" id="mmap" title="누르면 그 자리로 이동"></div><div class="z"><button data-z="-" aria-label="축소">−</button><button data-z="1" id="zl">100%</button><button data-z="+" aria-label="확대">+</button><button data-z="fit">전체 맞춤</button></div></div>
+      </div>
+    </div>
+    <aside class="panel" id="panel"></aside>
+  </div>
+</div>
+
 <script>
 const EMBEDDED = /*__FLOW_DATA__*/null;
 const LIVE = EMBEDDED === null;
-const STATUS_KO = { done: "완료", current: "작업 중", todo: "예정" };
-const NS = "http://www.w3.org/2000/svg";
-let S = null;            // 마지막 상태
-let selected = null;     // 선택한 노드 id
-let userPicked = false;  // 사용자가 직접 고른 적 있나
-if (location.hash.length > 1) { selected = decodeURIComponent(location.hash.slice(1)); userPicked = true; }  // 주소#노드id 로 바로 열기
-
 const $ = id => document.getElementById(id);
-function h(tag, props = {}, ...kids) {
-  const e = document.createElement(tag);
-  Object.assign(e, props);
-  kids.flat().forEach(k => e.append(k));
-  return e;
-}
-function svgEl(tag, attrs, text) {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+const short = (s, n = 34) => s.length > n ? s.slice(0, n - 1) + "…" : s;
+const shortName = l => l.split(" (")[0].split(" · ")[0];
+const GROUP_KO = {client:"클라이언트", server:"서버", db:"DB", infra:"인프라", external:"외부 서비스", ext:"외부 서비스", web:"웹", app:"앱", api:"API", worker:"워커"};
 
-// ---- 아주 작은 마크다운 변환 (먼저 전부 이스케이프하고 몇 가지만 다시 살린다)
-function esc(s) { return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-function inline(s) {
-  return esc(s)
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-}
-function md(src) {
-  const out = []; const lines = src.replace(/\r/g, "").split("\n");
-  let i = 0, para = [];
-  const flush = () => { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } };
-  while (i < lines.length) {
-    const l = lines[i];
-    if (/^```/.test(l)) {
-      flush(); const buf = []; i++;
-      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
-      out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`); i++; continue;
-    }
-    let m;
-    if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue; }
-    if (LIST_RE.test(l)) { flush(); const [html, next] = listBlock(lines, i); out.push(html); i = next; continue; }
-    if (/^>\s?/.test(l)) { flush(); out.push(`<blockquote>${inline(l.replace(/^>\s?/, ""))}</blockquote>`); i++; continue; }
-    if (!l.trim()) { flush(); i++; continue; }
-    para.push(l.trim()); i++;
-  }
-  flush();
-  return out.join("");
-}
-// 목록: 들여쓰기 깊이대로 하위 목록을 만든다
-const LIST_RE = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
-function listBlock(lines, i) {
-  const items = [];
-  while (i < lines.length) {
-    const m = lines[i].match(LIST_RE);
-    if (m) { items.push({ ind: m[1].length, ord: /\d/.test(m[2]), text: m[3] }); i++; continue; }
-    if (items.length && /^\s{2,}\S/.test(lines[i])) { items[items.length - 1].text += " " + lines[i].trim(); i++; continue; }
-    break;
-  }
-  return [buildList(items, 0, items.length), i];
-}
-function buildList(items, a, b) {
-  const base = items[a].ind, tag = items[a].ord ? "ol" : "ul";
-  let html = `<${tag}>`, k = a;
-  while (k < b) {
-    let j = k + 1;
-    while (j < b && items[j].ind > base) j++;
-    html += `<li>${inline(items[k].text)}${j > k + 1 ? buildList(items, k + 1, j) : ""}</li>`;
-    k = j;
-  }
-  return html + `</${tag}>`;
-}
+let S = null;               // 감시 프로그램이 보낸 상태
+let F = null;               // 이번 상태로 만든 파생 값 (노드 · 배치 · 표)
+const ST = {view: "full", area: null, sel: null, zoom: null, focus: true, erdOpen: false, picked: false};
 
-// ---- 흐름도 배치 (층 나누기 → 건너뛰는 연결에 빈자리 → 선이 덜 겹치게 순서 정하기)
-const W = 230, H = 66, GX = 36, GY = 84, PAD = 24, DW = 14;
-function layout(flow) {
-  const ids = flow.nodes.map(n => n.id);
+/* ---------------- 상태 정리 ---------------- */
+function derive(){
+  const flow = S.flow;
+  const nodes = flow.nodes, edges = (flow.edges || []).filter(e => e.from !== e.to);
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const groupIds = (flow.groups || []).map(g => g.id);
+  nodes.forEach(n => { const g = n.group || "etc"; if (!groupIds.includes(g)) groupIds.push(g); });
+  const groupName = Object.fromEntries((flow.groups || []).map(g => [g.id, g.name]));
+  const lanes = groupIds.map(id => ({id, name: groupName[id] || GROUP_KO[id] || (id === "etc" ? "기타" : id)}));
+  const areas = (flow.areas || []).map(a => ({...a}));
+  const tables = {};   // 이름 → {name, note, cols, owner}
+  nodes.forEach(n => (n.tables || []).forEach(t => { tables[t.name] = {...t, owner: n.id, cols: (t.cols || []).map(c => typeof c === "string" ? {name: c} : c)}; }));
+  const users = {};    // 표 이름 → [[노드 id, how]]
+  Object.values(tables).forEach(t => (users[t.name] ||= []).push([t.owner, "own"]));
+  nodes.forEach(n => (n.uses_tables || []).forEach(u => tables[u.table] && (users[u.table] ||= []).push([n.id, u.how])));
+  return {nodes, edges, byId, lanes, laneOf: id => byId[id].group || "etc", areas, areaOf: id => byId[id] && byId[id].area, tables, users};
+}
+function vstat(n){
+  if (n.status === "current") return "cur";
+  if (n.status === "todo") return "todo";
+  const p = S.pages[n.id] || {};
+  if (p.job && (p.job.status === "running" || p.job.status === "queued")) return "sum";
+  return S.understood[n.id] ? "ok" : "fog";
+}
+function failed(n){ const p = S.pages[n.id] || {}; return n.status === "done" && p.job && p.job.status === "failed"; }
+const SUB = {ok:"✓ 이해함", fog:"완료 · 아직 안 읽음", sum:"정리 페이지 만드는 중", cur:"지금 작업 중", todo:"예정"};
+function toast(msg){ // 알림은 위에서부터 쌓인다
+  let box = $("toasts"); if (!box){ box = document.createElement("div"); box.id = "toasts"; box.setAttribute("role", "status"); document.body.append(box); }
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; box.append(t);
+  setTimeout(() => t.style.opacity = 0, 3200); setTimeout(() => t.remove(), 3600); }
+
+/* ---------------- 자동 배치: 층(위→아래) × 레인(왼→오른) ----------------
+   연결 순서대로 층을 나누고(되돌아가는 연결은 빼고), 층마다 레인 안에서 위층 이웃과 가까운 칸에 둔다. */
+const CW = 176, CH = 80, SX = 208, SY = 128;
+function layered(ids, edges, laneOf, laneOrder){
   const idx = Object.fromEntries(ids.map((id, i) => [id, i]));
-  const edges = (flow.edges || []).filter(e => e.from in idx && e.to in idx && e.from !== e.to);
+  const E = edges.filter(e => e.from in idx && e.to in idx);
   const out = Object.fromEntries(ids.map(id => [id, []]));
-  edges.forEach((e, k) => out[e.from].push(k));
-  // 되돌아가는 연결: 작성자가 적은 노드 순서에서 뒤 → 앞으로 가는 연결 중, 고리를 만드는 것만
+  E.forEach((e, k) => out[e.from].push(k));
   const fwd = new Set(), back = new Set();
-  edges.forEach((e, k) => { if (idx[e.from] < idx[e.to]) fwd.add(k); });
-  const reaches = (a, b) => {  // 지금까지의 정방향 연결만으로 a에서 b로 갈 수 있나
-    const seen = new Set([a]), q = [a];
-    while (q.length) { const x = q.shift(); if (x === b) return true; for (const k of out[x]) if (fwd.has(k) && !seen.has(edges[k].to)) { seen.add(edges[k].to); q.push(edges[k].to); } }
-    return false;
-  };
-  edges.forEach((e, k) => { if (!fwd.has(k)) (reaches(e.to, e.from) ? back : fwd).add(k); });
-  // 층: 가장 긴 경로 (정방향 연결만, 위상 순서대로)
-  const indeg = Object.fromEntries(ids.map(id => [id, 0]));
-  fwd.forEach(k => indeg[edges[k].to]++);
+  E.forEach((e, k) => { if (idx[e.from] < idx[e.to]) fwd.add(k); });
+  const reaches = (a, b) => { const seen = new Set([a]), q = [a]; while (q.length){ const x = q.shift(); if (x === b) return true; for (const k of out[x]) if (fwd.has(k) && !seen.has(E[k].to)){ seen.add(E[k].to); q.push(E[k].to); } } return false; };
+  E.forEach((e, k) => { if (!fwd.has(k)) (reaches(e.to, e.from) ? back : fwd).add(k); });
+  const indeg = Object.fromEntries(ids.map(id => [id, 0])); fwd.forEach(k => indeg[E[k].to]++);
   const layer = Object.fromEntries(ids.map(id => [id, 0]));
   const q = ids.filter(id => indeg[id] === 0);
-  while (q.length) {
-    const id = q.shift();
-    for (const k of out[id]) if (fwd.has(k)) { const t = edges[k].to; layer[t] = Math.max(layer[t], layer[id] + 1); if (--indeg[t] === 0) q.push(t); }
-  }
-  // 여러 층을 건너뛰는 연결은 층마다 빈자리(더미)를 둔다
-  const rows = [];
-  const put = (r, v) => (rows[r] ||= []).push(v);
-  ids.forEach(id => put(layer[id], { id, real: true }));
-  const chains = {}, up = {}, down = {};
-  edges.forEach((e, k) => {
-    if (back.has(k)) return;
-    const chain = [e.from];
-    for (let r = layer[e.from] + 1; r < layer[e.to]; r++) { const d = `~${k}~${r}`; put(r, { id: d, real: false }); chain.push(d); }
-    chain.push(e.to); chains[k] = chain;
-    for (let i = 0; i < chain.length - 1; i++) { (down[chain[i]] ||= []).push(chain[i + 1]); (up[chain[i + 1]] ||= []).push(chain[i]); }
-  });
-  // 순서: 노드 순서로 시작 → 위아래 이웃 평균 위치로 여러 번 정렬
-  const pi = {};
-  rows.forEach(r => { r.sort((a, b) => (a.real && b.real) ? idx[a.id] - idx[b.id] : (a.real ? -1 : b.real ? 1 : 0)); r.forEach((v, i) => (pi[v.id] = i)); });
-  for (let it = 0; it < 8; it++) {
-    const goDown = it % 2 === 0, nb = goDown ? up : down;
-    const order = [...rows.keys()]; if (!goDown) order.reverse();
-    for (const r of order.slice(1)) {
-      rows[r].forEach(v => { const ns = nb[v.id]; v.b = ns && ns.length ? ns.reduce((s, n) => s + pi[n], 0) / ns.length : pi[v.id]; });
-      rows[r].sort((a, b) => a.b - b.b);
-      rows[r].forEach((v, i) => (pi[v.id] = i));
+  while (q.length){ const id = q.shift(); for (const k of out[id]) if (fwd.has(k)){ const t = E[k].to; layer[t] = Math.max(layer[t], layer[id] + 1); if (--indeg[t] === 0) q.push(t); } }
+  const lanesUsed = laneOrder.filter(l => ids.some(id => laneOf(id) === l));
+  const nRows = Math.max(0, ...ids.map(id => layer[id])) + 1;
+  const width = {};   // 레인 폭(칸 수) = 한 층에 그 레인 노드가 가장 많을 때
+  lanesUsed.forEach(l => width[l] = Math.max(1, ...[...Array(nRows).keys()].map(r => ids.filter(id => layer[id] === r && laneOf(id) === l).length)));
+  const start = {}; let acc = 0; lanesUsed.forEach(l => { start[l] = acc; acc += width[l]; });
+  const up = {}; E.forEach((e, k) => { if (!back.has(k)) (up[e.to] ||= []).push(e.from); });
+  const colOf = {};
+  for (let r = 0; r < nRows; r++){
+    for (const l of lanesUsed){
+      const row = ids.filter(id => layer[id] === r && laneOf(id) === l);
+      const bary = id => { const ns = (up[id] || []).filter(x => x in colOf); return ns.length ? ns.reduce((s, x) => s + colOf[x], 0) / ns.length : start[l] + idx[id] / ids.length * width[l]; };
+      row.sort((a, b) => bary(a) - bary(b) || idx[a] - idx[b]);
+      let prev = start[l] - 1;
+      row.forEach((id, i) => { const want = Math.round(bary(id)); const lo = prev + 1, hi = start[l] + width[l] - (row.length - i); colOf[id] = Math.max(lo, Math.min(hi, want)); prev = colOf[id]; });
     }
   }
-  // 좌표
-  const rowW = r => r.reduce((s, v) => s + (v.real ? W : DW), 0) + GX * (r.length - 1);
-  const maxW = Math.max(...rows.map(rowW));
-  const backW = back.size ? 40 + 16 * back.size : 0;
-  const P = {};
-  rows.forEach((r, ri) => {
-    let x = PAD + (maxW - rowW(r)) / 2;
-    const y = PAD + ri * (H + GY);
-    r.forEach(v => { const w = v.real ? W : DW; P[v.id] = { x, y, w }; x += w + GX; });
-  });
-  return { edges, back, chains, P, width: Math.max(maxW + PAD * 2 + backW, 320), height: PAD * 2 + rows.length * H + (rows.length - 1) * GY, maxW };
+  return {col: colOf, row: layer, back, edges: E, lanes: lanesUsed.map(l => ({id: l, start: start[l], width: width[l]})), cols: acc, rows: nRows};
 }
 
-function drawMap() {
-  const map = $("map");
-  map.replaceChildren();
-  const flow = S.flow;
-  if (!flow) { map.append(h("p", { className: "empty", textContent: "흐름도가 아직 없어요. 개발 세션이 .flow-tutor/flow.json을 만들면 나타나요." })); return; }
-  const L = layout(flow), P = L.P;
-  const svg = svgEl("svg", { width: L.width, height: L.height, role: "img", "aria-label": "흐름도" });
-  const defs = svgEl("defs", {});
-  for (const [id, color] of [["arrow", "var(--line)"], ["arrow-hot", "var(--accent)"]]) {
-    const mk = svgEl("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
-    mk.append(svgEl("path", { d: "M0,0 L10,5 L0,10 z", fill: color })); defs.append(mk);
+/* ---------------- 선 그리기 (직각 경로, 노드를 피해 감) ---------------- */
+function route(boxes, edges, opts = {}){
+  const segs = [], out = [];
+  const hit = (pts, skip) => {
+    for (let i = 0; i < pts.length-1; i++){
+      const [x1,y1] = pts[i], [x2,y2] = pts[i+1];
+      const lx = Math.min(x1,x2), hx = Math.max(x1,x2), ly = Math.min(y1,y2), hy = Math.max(y1,y2);
+      for (const [id, b] of Object.entries(boxes)){ if (skip.includes(id)) continue;
+        if (hx > b.x-4 && lx < b.x+b.w+4 && hy > b.y-4 && ly < b.y+b.h+4) return true; }
+      for (const s of segs){
+        if (y1 === y2 && s[1] === s[3] && Math.abs(y1 - s[1]) < 6 && Math.min(hx, Math.max(s[0],s[2])) - Math.max(lx, Math.min(s[0],s[2])) > 4) return true;
+        if (x1 === x2 && s[0] === s[2] && Math.abs(x1 - s[0]) < 6 && Math.min(hy, Math.max(s[1],s[3])) - Math.max(ly, Math.min(s[1],s[3])) > 4) return true; }
+    }
+    return false;
+  };
+  const plan = edges.map(e => {
+    const A = boxes[e.from], B = boxes[e.to];
+    const ax = A.x + A.w/2, ay = A.y + A.h/2, bx = B.x + B.w/2, by = B.y + B.h/2;
+    const kind = e.back ? "back" : Math.abs(ax - bx) < 2 ? "v" : Math.abs(ay - by) < 2 ? "h" : "L";
+    return {e, A, B, ax, ay, bx, by, kind};
+  });
+  const ports = {};
+  const port = (id, side, key, p, end) => (ports[id+"|"+side] ||= []).push({key, p, end});
+  plan.forEach(p => {
+    const {e, ax, ay, bx, by, kind} = p;
+    if (kind === "v"){ p.sa = by > ay ? "b" : "t"; p.sb = by > ay ? "t" : "b"; }
+    else if (kind === "h"){ p.sa = bx > ax ? "r" : "l"; p.sb = bx > ax ? "l" : "r"; }
+    else if (kind === "back"){ p.sa = "l"; p.sb = "l"; }
+    else { p.sa = bx > ax ? "r" : "l"; p.sb = by > ay ? "t" : "b"; }
+    const keyA = (p.sa === "t" || p.sa === "b") ? bx : by;
+    const keyB = (p.sb === "t" || p.sb === "b") ? ax : ay;
+    port(e.from, p.sa, keyA, p, "a"); port(e.to, p.sb, keyB, p, "b");
+  });
+  for (const list of Object.values(ports)){
+    list.sort((a,b) => a.key - b.key);
+    list.forEach((it, i) => { const t = (i+1)/(list.length+1); if (it.end === "a") it.p.ta = t; else it.p.tb = t; });
   }
-  svg.append(defs);
-
-  // 한 노드에 여러 선이 붙으면 붙는 자리를 나눈다
-  const outs = {}, ins = {};
-  L.edges.forEach((e, k) => { if (L.back.has(k)) return; const c = L.chains[k]; (outs[e.from] ||= []).push([k, P[c[1]].x]); (ins[e.to] ||= []).push([k, P[c[c.length - 2]].x]); });
-  const port = (list, k, node) => { list.sort((a, b) => a[1] - b[1]); const i = list.findIndex(x => x[0] === k); return P[node].x + W * (i + 1) / (list.length + 1); };
-
-  const labels = [];
-  const edgeLayer = svgEl("g", {}), hotLayer = svgEl("g", {});
-  L.edges.forEach((e, k) => {
-    const hot = selected && (e.from === selected || e.to === selected);
-    let d, lx, ly;
-    if (L.back.has(k)) {
-      const a = P[e.from], b = P[e.to], bx = PAD + L.maxW + 28 + 16 * [...L.back].indexOf(k);
-      const y1 = a.y + H / 2, y2 = b.y + H / 2;
-      d = `M${a.x + W},${y1} C${bx},${y1} ${bx},${y2} ${b.x + W},${y2}`;
-      lx = bx - 4; ly = (y1 + y2) / 2;
-    } else {
-      const c = L.chains[k];
-      const pts = [[port(outs[e.from], k, e.from), P[e.from].y + H]];
-      c.slice(1, -1).forEach(dm => { const q = P[dm]; pts.push([q.x + DW / 2, q.y], [q.x + DW / 2, q.y + H]); });
-      pts.push([port(ins[e.to], k, e.to), P[e.to].y]);
-      d = `M${pts[0][0]},${pts[0][1]}`;
-      for (let i = 1; i < pts.length; i++) {
-        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
-        d += i % 2 === 1 ? ` C${x0},${(y0 + y1) / 2} ${x1},${(y0 + y1) / 2} ${x1},${y1}` : ` L${x1},${y1}`;
-      }
-      lx = (pts[0][0] + pts[1][0]) / 2; ly = (pts[0][1] + pts[1][1]) / 2;
+  const at = (b, side, t) => side === "t" ? [b.x + b.w*t, b.y] : side === "b" ? [b.x + b.w*t, b.y+b.h] : side === "l" ? [b.x, b.y + b.h*t] : [b.x+b.w, b.y + b.h*t];
+  const gutter = opts.gutter ?? 48; let backN = 0;
+  for (const p of plan){
+    const [x1,y1] = at(p.A, p.sa, p.ta ?? .5), [x2,y2] = at(p.B, p.sb, p.tb ?? .5);
+    let pts;
+    if (p.kind === "back"){ const gx = gutter - 14*backN++; pts = [[x1,y1],[gx,y1],[gx,y2],[x2,y2]]; }
+    else if (p.kind === "v"){ pts = Math.abs(x1 - x2) < 1 ? [[x1,y1],[x2,y2]] : [[x1,y1],[x1,(y1+y2)/2],[x2,(y1+y2)/2],[x2,y2]]; }
+    else if (p.kind === "h"){ pts = Math.abs(y1 - y2) < 1 ? [[x1,y1],[x2,y2]] : [[x1,y1],[(x1+x2)/2,y1],[(x1+x2)/2,y2],[x2,y2]]; }
+    else {
+      const skip = [p.e.from, p.e.to];
+      const c1 = [[x1,y1],[x2,y1],[x2,y2]];
+      const [vx1,vy1] = at(p.A, y2 > y1 ? "b" : "t", .5), [vx2,vy2] = at(p.B, x2 > x1 ? "l" : "r", .5);
+      const c2 = [[vx1,vy1],[vx1,vy2],[vx2,vy2]];
+      // 둘 다 막히면: 아래로 나가 두 층 사이 통로에서 옆으로 간 뒤 내려간다
+      const my = y2 > y1 ? p.B.y - 22 : p.B.y + p.B.h + 22;
+      const c3 = [[vx1,vy1],[vx1,my],[x2,my],[x2,y2]];
+      pts = !hit(c1, skip) ? c1 : !hit(c2, skip) ? c2 : !hit(c3, skip) ? c3 : c1;
     }
-    const path = svgEl("path", { class: `edge${L.back.has(k) ? " back" : ""}${hot ? " hot" : ""}`, d, "marker-end": `url(#${hot ? "arrow-hot" : "arrow"})` });
-    path.append(svgEl("title", {}, `${e.from} → ${e.to}${e.label ? " : " + e.label : ""}`));
-    (hot ? hotLayer : edgeLayer).append(path);
-    if (hot && e.label) labels.push([lx, ly, e.label]);
-  });
-  svg.append(edgeLayer);
-
-  flow.nodes.forEach(n => {
-    const p = P[n.id];
-    const understood = !!S.understood[n.id];
-    const fog = n.status === "done" && !understood;
-    const g = svgEl("g", { class: `node ${n.status}${fog ? " fog" : ""}${n.id === selected ? " selected" : ""}`,
-                           transform: `translate(${p.x},${p.y})`, tabindex: 0, role: "button", "aria-label": n.label });
-    g.append(svgEl("title", {}, n.label));
-    g.append(svgEl("rect", { width: W, height: H }));
-    g.append(svgEl("text", { class: "label", x: 14, y: 28 }, n.label));
-    g.append(svgEl("text", { class: "sub", x: 14, y: 50 }, subLine(n, understood)));
-    g.addEventListener("click", () => pick(n.id));
-    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(n.id); } });
-    svg.append(g);
-  });
-  svg.append(hotLayer);  // 선택한 노드의 선은 노드 위에
-  const labelLayer = svgEl("g", {});
-  labels.forEach(([x, y, t]) => {
-    const g = svgEl("g", { class: "edge-tag" });
-    g.append(svgEl("rect", { rx: 4 }), svgEl("text", { x, y: y + 4, "text-anchor": "middle" }, t));
-    labelLayer.append(g);
-  });
-  svg.append(labelLayer);
-  map.append(svg);
-
-  // 화면에 붙인 뒤에 글자 폭을 재서: 긴 이름은 줄이고, 이름표 뒤에 바탕을 깐다
-  svg.querySelectorAll("text.label, text.sub").forEach(t => {
-    const max = W - 28;
-    if (t.getComputedTextLength() <= max) return;
-    let s = t.textContent;
-    while (s.length > 1 && t.getComputedTextLength() > max) { s = s.slice(0, -1); t.textContent = s + "…"; }
-  });
-  labelLayer.querySelectorAll("g.edge-tag").forEach(g => {
-    const b = g.querySelector("text").getBBox();
-    Object.entries({ x: b.x - 6, y: b.y - 3, width: b.width + 12, height: b.height + 6 }).forEach(([k, v]) => g.querySelector("rect").setAttribute(k, v));
-  });
-}
-
-function pageState(id) {
-  const p = S.pages[id] || {};
-  if (p.job && p.job.status === "running") return "정리 중…";
-  if (p.job && p.job.status === "queued") return "정리 대기";
-  if (p.job && p.job.status === "failed") return "정리 실패";
-  if (p.md) return p.stale ? "정리 (옛 내용)" : "정리됨";
-  return "";
-}
-function subLine(n, understood) {
-  const parts = [STATUS_KO[n.status] || n.status];
-  if (n.group) parts.push(n.group);
-  const ps = pageState(n.id); if (ps) parts.push(ps);
-  if (understood) parts.push("이해함");
-  return parts.join(" · ");
-}
-
-function pick(id) { selected = id; userPicked = true; history.replaceState(null, "", "#" + encodeURIComponent(id)); drawMap(); drawPanel(); }
-
-// ---- 오른쪽 패널
-function drawPanel() {
-  const panel = $("panel");
-  const n = S.flow && S.flow.nodes.find(x => x.id === selected);
-  if (!n) { panel.replaceChildren(h("p", { className: "empty", textContent: "노드를 누르면 내용과 정리 페이지가 나와요." })); return; }
-  const kids = [h("h2", { textContent: n.label })];
-  const badges = h("div", {}, h("span", { className: `badge ${n.status}`, textContent: STATUS_KO[n.status] || n.status }));
-  if (S.understood[n.id]) badges.append(h("span", { className: "badge done", textContent: "이해함" }));
-  kids.push(badges);
-  kids.push(h("div", { className: "sec", textContent: "무엇을 했나" }), h("div", { textContent: n.what || "—" }));
-  kids.push(h("div", { className: "sec", textContent: "왜" }), h("div", { textContent: n.why || "—" }));
-  const byId = Object.fromEntries(S.flow.nodes.map(x => [x.id, x]));
-  const conn = (dir) => (S.flow.edges || []).filter(e => (dir === "in" ? e.to : e.from) === n.id && byId[dir === "in" ? e.from : e.to]).map(e => {
-    const other = byId[dir === "in" ? e.from : e.to];
-    const a = h("a", { textContent: other.label, tabIndex: 0 });
-    a.addEventListener("click", () => pick(other.id));
-    a.addEventListener("keydown", ev => { if (ev.key === "Enter") pick(other.id); });
-    return h("li", {}, dir === "in" ? "← " : "→ ", a, e.label ? h("span", { className: "lbl", textContent: ` · ${e.label}` }) : "");
-  });
-  const ins = conn("in"), outs = conn("out");
-  if (ins.length || outs.length) kids.push(h("div", { className: "sec", textContent: "연결 (들어오는 것 · 나가는 것)" }), h("ul", { className: "conn" }, ins, outs));
-
-  const p = S.pages[n.id] || {};
-  if (n.status === "done") {
-    if (p.job && p.job.status === "failed") kids.push(h("p", { className: "note" }, h("span", { className: "badge bad", textContent: "정리 실패" }), p.job.error || ""));
-    else if (p.job) kids.push(h("p", { className: "note", textContent: p.job.status === "running" ? "정리 세션이 페이지를 쓰는 중이에요…" : "정리 차례를 기다리는 중이에요." }));
-    if (p.md) {
-      if (p.stale) kids.push(h("p", { className: "note" }, h("span", { className: "badge muted", textContent: "옛 내용" }), "노드 내용이 바뀌어 다시 정리할 예정이에요."));
-      const page = h("div", { className: "page" }); page.innerHTML = md(p.md);
-      kids.push(h("div", { className: "sec", textContent: `정리 페이지 (프로필: ${S.profile})` }), page);
-      if (p.checks) {
-        const ok = p.checks.filter(c => c.ok).length;
-        kids.push(h("div", { className: "sec", textContent: `근거 코드 검사 ${ok}/${p.checks.length}` }),
-          h("ul", { className: "checks" }, p.checks.map(c => h("li", { className: c.ok ? "" : "bad" },
-            (c.ok ? "✓ " : "✗ "), h("code", { textContent: c.ref }), c.reason ? ` — ${c.reason}` : ""))));
-      }
-    } else if (!p.job) {
-      kids.push(h("p", { className: "note", textContent: LIVE ? "정리 페이지가 아직 없어요." : "정리 페이지가 아직 없어요. (감시 프로그램을 켜면 자동으로 만들어져요)" }));
-    }
-    if (LIVE) {
-      const on = !!S.understood[n.id];
-      const btn = h("button", { className: on ? "" : "primary", textContent: on ? "다시 안개로 (이해 취소)" : "이해했어요" });
-      btn.addEventListener("click", () => setUnderstood(n.id, !on));
-      kids.push(h("div", { className: "row" }, btn));
-    }
-  } else {
-    const ev = n.evidence || [];
-    if (ev.length) kids.push(h("div", { className: "sec", textContent: "근거 코드" }),
-      h("ul", {}, ev.map(e => h("li", {}, h("code", { textContent: e.file + (e.lines ? ":" + e.lines : "") }), e.note ? ` — ${e.note}` : ""))));
-    kids.push(h("p", { className: "note", textContent: n.status === "current" ? "개발 세션이 지금 작업 중이에요. 끝나면 정리 페이지가 자동으로 만들어져요." : "아직 시작 전이에요." }));
+    for (let i = 0; i < pts.length-1; i++) segs.push([...pts[i], ...pts[i+1]]);
+    const n = pts.length, [px,py] = pts[n-2], [qx,qy] = pts[n-1], L = Math.hypot(qx-px, qy-py) || 1;
+    pts[n-1] = [qx - (qx-px)/L*2, qy - (qy-py)/L*2];
+    out.push({e: p.e, pts});
   }
-  panel.replaceChildren(...kids);
+  return out;
+}
+function tagsHTML(routes, want, boxes){
+  // 선 이름표: 긴 구간부터 위/아래(세로선은 오른쪽/왼쪽) 자리를 보고, 노드나 다른 이름표와 안 겹치는 첫 자리에 둔다
+  const placed = Object.values(boxes).map(b => [b.x-4, b.y-4, b.w+8, b.h+8]); let h = "";
+  const free = (x, y, w) => !placed.some(p => x < p[0]+p[2] && x+w > p[0] && y < p[1]+p[3] && y+26 > p[1]);
+  for (const r of routes){ if (!want(r) || !r.e.label) continue;
+    const t = short(r.e.label), w = Math.min(260, t.length*7.2 + 18);
+    const segs = r.pts.slice(0, -1).map((p, i) => [p, r.pts[i+1]]).sort((a, b) => (Math.abs(b[1][0]-b[0][0]) + Math.abs(b[1][1]-b[0][1])) - (Math.abs(a[1][0]-a[0][0]) + Math.abs(a[1][1]-a[0][1])));
+    let spot = null;
+    for (const [[x1,y1],[x2,y2]] of segs){
+      const cands = Math.abs(y1 - y2) < 1 ? [[(x1+x2)/2 - w/2, y1 - 32], [(x1+x2)/2 - w/2, y1 + 6]] : [[x1 + 10, (y1+y2)/2 - 13], [x1 - w - 10, (y1+y2)/2 - 13]];
+      spot = cands.find(([x, y]) => free(x, y, w)); if (spot) break; }
+    if (!spot) continue;
+    placed.push([spot[0], spot[1], w, 26]); h += `<div class="etag" style="left:${spot[0]}px;top:${spot[1]}px;max-width:260px" title="${esc(r.e.label)}">${esc(t)}</div>`; }
+  return h;
+}
+let markerN = 0;
+function svgEdges(routes, w, h, cls){
+  const id = "m" + (++markerN);
+  return `<svg class="edges" width="${w}" height="${h}"><defs>
+    <marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#46565D"/></marker>
+    <marker id="${id}h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#E4ECEE"/></marker>
+    <marker id="${id}c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5D7A2A"/></marker></defs>
+    ${routes.map(r => { const c = cls(r); const m = c.includes("hot") ? id+"h" : c.includes("cur") ? id+"c" : id;
+      return `<path class="${c}" d="M${r.pts.map(p => p.map(v => Math.round(v*10)/10).join(",")).join(" L")}" marker-end="url(#${m})"><title>${esc(r.e.title || "")}</title></path>`; }).join("")}</svg>`;
 }
 
-async function setUnderstood(id, value) {
-  await fetch("/api/understood", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, value }) });
+/* ---------------- 노드 카드 · 레인 ---------------- */
+function nodeHTML(n, x, y, dim){
+  const s = vstat(n), bad = failed(n);
+  const sub = s === "cur" ? `<span class="dot cur"></span>지금 작업 중` : bad ? "정리 실패 · 눌러서 보기" : SUB[s];
+  return `<div class="node ${s}${bad ? " bad" : ""}${n.id === ST.sel ? " sel" : ""}${dim ? " dim" : ""}" style="left:${x}px;top:${y}px" tabindex="0" role="button" data-id="${esc(n.id)}" title="${esc(n.label)}"><span class="nl">${esc(n.label)}</span><span class="ns">${sub}</span></div>`;
+}
+function neighbors(id){ const s = new Set([id]); F.edges.forEach(e => { if (e.from === id) s.add(e.to); if (e.to === id) s.add(e.from); }); const cur = F.nodes.find(n => n.status === "current"); if (cur) s.add(cur.id); return s; }
+function edgeTitle(e){ return `${F.byId[e.from].label} → ${F.byId[e.to].label}${e.label ? " : " + e.label : ""}`; }
+function lanesHTML(L, X0, H){
+  return L.lanes.map((l, i) => `<div class="lane" style="left:${X0 + l.start*SX - 16}px;top:32px;width:${l.width*SX}px;height:${H}px;background:${i%2 ? "var(--laneB)" : "var(--laneA)"}"><span>${esc(F.lanes.find(x => x.id === l.id).name)}</span></div>`).join("");
+}
+
+/* ---------------- 보기 1: 전체 흐름 ---------------- */
+let FULL = {W: 0, H: 0};
+function viewFull(){
+  const L = layered(F.nodes.map(n => n.id), F.edges, F.laneOf, F.lanes.map(l => l.id));
+  const X0 = 96 + 14 * Math.max(0, L.back.size - 2), boxes = {};
+  for (const n of F.nodes) boxes[n.id] = {x: X0 + L.col[n.id]*SX, y: 96 + L.row[n.id]*SY, w: CW, h: CH};
+  const W = X0 + L.cols*SX + 24, H = 96 + L.rows*SY + 16;
+  const edges = L.edges.map((e, k) => ({...e, back: L.back.has(k), title: edgeTitle(e)}));
+  const routes = route(boxes, edges, {gutter: X0 - 48});
+  const lit = ST.focus && ST.sel ? neighbors(ST.sel) : null;
+  let html = lanesHTML(L, X0, H - 48);
+  html += svgEdges(routes, W, H, r => {
+    const hot = ST.sel && (r.e.from === ST.sel || r.e.to === ST.sel);
+    const cur = F.byId[r.e.from].status === "current" || F.byId[r.e.to].status === "current";
+    return [r.e.back ? "back" : "", hot ? "hot" : cur ? "cur" : "", lit && !hot && !(lit.has(r.e.from) && lit.has(r.e.to) && cur) ? "dim" : ""].join(" ");
+  });
+  for (const n of F.nodes){ const b = boxes[n.id]; html += nodeHTML(n, b.x, b.y, lit && !lit.has(n.id)); }
+  html += tagsHTML(routes, r => ST.sel && (r.e.from === ST.sel || r.e.to === ST.sel), boxes);
+  $("stage").innerHTML = html; FULL = {W, H, boxes};
+  const sx = 200/W, sy = 130/H;
+  $("mmap").innerHTML = F.nodes.map(n => { const b = boxes[n.id]; const s = vstat(n); return `<i class="${s === "cur" ? "cur" : lit && lit.has(n.id) ? "lit" : ""}" style="left:${10+b.x*sx}px;top:${10+b.y*sy}px;width:${Math.max(3, CW*sx)}px"></i>`; }).join("") + `<div class="vp" id="vp"></div>`;
+  return [W, H];
+}
+function syncMini(){
+  const c = $("canvas"), vp = $("vp"); if (!vp || ST.view !== "full") return;
+  const sx = 200/FULL.W, sy = 130/FULL.H, z = ST.zoom;
+  vp.style.left = 10 + c.scrollLeft/z*sx + "px"; vp.style.top = 10 + c.scrollTop/z*sy + "px";
+  vp.style.width = Math.min(200, c.clientWidth/z*sx) + "px"; vp.style.height = Math.min(130, c.clientHeight/z*sy) + "px";
+}
+
+/* ---------------- 보기 2: 구역 지도 ---------------- */
+function areaStat(a){
+  const ns = F.nodes.filter(n => n.area === a.id), sts = ns.map(vstat), okN = sts.filter(s => s === "ok").length;
+  const st = sts.includes("cur") ? "cur" : sts.every(s => s === "todo") ? "todo" : okN === ns.length ? "ok" : "fog";
+  return {ns, sts, okN, st};
+}
+function viewAreas(){
+  const agg = {};   // 구역 사이 연결을 묶는다
+  for (const e of F.edges){ const A = F.areaOf(e.from), B = F.areaOf(e.to); if (!A || !B || A === B) continue;
+    const k = A + ">" + B; (agg[k] ||= {from: A, to: B, list: []}).list.push(e); }
+  // 구역 순서: 구역끼리의 연결로 층을 나눠(되돌아가는 연결 제외) 흐름 순서대로, 같은 층은 areas에 적힌 순서
+  const AL = layered(F.areas.map(a => a.id), Object.values(agg), () => "a", ["a"]);
+  const order = F.areas.map((a, i) => [a, i]).sort((x, y) => AL.row[x[0].id] - AL.row[y[0].id] || x[1] - y[1]).map(x => x[0]);
+  const maxN = Math.max(1, ...F.areas.map(a => F.nodes.filter(n => n.area === a.id).length));
+  const perRow = order.length <= 4 ? 2 : 3, TW = 300, TH = 128 + 22*maxN, GX = 220, GY = 150;
+  const boxes = {};
+  order.forEach((a, i) => { const r = Math.floor(i / perRow), c = r % 2 ? perRow - 1 - (i % perRow) : i % perRow;  // 지그재그: 흐름이 이어지게
+    boxes[a.id] = {x: 40 + c*(TW+GX), y: 40 + r*(TH+GY), w: TW, h: TH}; });
+  const edges = Object.values(agg).map(g => ({from: g.from, to: g.to, label: (g.list.find(e => e.label) || {}).label ? short(g.list.find(e => e.label).label, 22) + (g.list.length > 1 ? ` 외 ${g.list.length - 1}` : "") : `연결 ${g.list.length}개`,
+    title: g.list.map(edgeTitle).join("\n")}));
+  const routes = route(boxes, edges);
+  const rowsN = Math.ceil(order.length / perRow), W = 80 + Math.min(order.length, perRow)*(TW+GX) - GX, H = 80 + rowsN*(TH+GY) - GY;
+  let html = svgEdges(routes, W, H, r => (ST.sel && [r.e.from, r.e.to].includes(F.areaOf(ST.sel))) ? "hot" : "");
+  for (const a of order){ const b = boxes[a.id], {ns, okN, st} = areaStat(a);
+    html += `<button class="tile ${st}" style="left:${b.x}px;top:${b.y}px;height:${TH}px" data-area="${esc(a.id)}"><span class="th"><b>${esc(a.name)}</b>${st === "cur" ? '<span style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--neon)"><span class="dot cur"></span>작업 중</span>' : ""}</span>${a.desc ? `<span class="td">${esc(a.desc)}</span>` : ""}<ul>${ns.map(n => { const s = vstat(n); return `<li class="${s==="ok"||s==="cur" ? "lit" : ""}"><span class="dot ${s}"></span>${esc(short(n.label, 26))}</li>`; }).join("")}</ul><span class="tc">${okN} / ${ns.length} 이해함</span></button>`; }
+  html += tagsHTML(routes, () => true, boxes);
+  $("stage").innerHTML = html;
+  return [W, H];
+}
+
+/* ---------------- 보기 3: 노드 흐름 (구역 하나) ---------------- */
+function viewFlow(){
+  const inner = F.nodes.filter(n => n.area === ST.area).map(n => n.id), inSet = new Set(inner);
+  const stubs = {}, edges = [];
+  for (const e of F.edges){
+    const fi = inSet.has(e.from), ti = inSet.has(e.to);
+    if (fi && ti) edges.push({...e, title: edgeTitle(e)});
+    else if (fi || ti){
+      const other = fi ? e.to : e.from, mine = fi ? e.from : e.to, sid = `stub:${fi ? "out" : "in"}:${other}:${mine}`;
+      const a = F.areas.find(x => x.id === F.areaOf(other));
+      stubs[sid] = {other, mine, lab: `${a ? a.name + " › " : ""}${shortName(F.byId[other].label)}`};
+      edges.push({...e, from: fi ? e.from : sid, to: fi ? sid : e.to, title: edgeTitle(e), stub: true});
+    }
+  }
+  const ids = [...Object.keys(stubs).filter(s => s.startsWith("stub:in")), ...inner, ...Object.keys(stubs).filter(s => s.startsWith("stub:out"))];
+  const laneOf = id => stubs[id] ? F.laneOf(stubs[id].mine) : F.laneOf(id);
+  const L = layered(ids, edges, laneOf, F.lanes.map(l => l.id));
+  const X0 = 96 + 14 * Math.max(0, L.back.size - 2), boxes = {};
+  for (const id of ids){ const x = X0 + L.col[id]*SX, y = 96 + L.row[id]*SY;
+    if (stubs[id]){ const w = Math.min(CW, 34 + stubs[id].lab.length * 12.5); stubs[id].w = w; boxes[id] = {x: x + CW/2 - w/2, y: y + 22, w, h: 36}; }
+    else boxes[id] = {x, y, w: CW, h: CH}; }
+  const W = X0 + L.cols*SX + 24, H = 96 + L.rows*SY + 16;
+  const routes = route(boxes, L.edges.map((e, k) => ({...e, back: L.back.has(k) && !e.stub})), {gutter: X0 - 48});
+  let html = lanesHTML(L, X0, H - 48);
+  const real = id => stubs[id] ? stubs[id].other : id;
+  html += svgEdges(routes, W, H, r => { const hot = ST.sel && (real(r.e.from) === ST.sel || real(r.e.to) === ST.sel);
+    const cur = [r.e.from, r.e.to].some(id => F.byId[id] && F.byId[id].status === "current");
+    return [r.e.back ? "back" : "", hot ? "hot" : cur ? "cur" : ""].join(" "); });
+  for (const id of inner){ const b = boxes[id]; html += nodeHTML(F.byId[id], b.x, b.y, false); }
+  for (const [sid, s] of Object.entries(stubs)){ const b = boxes[sid]; html += `<button class="stub" style="left:${b.x}px;top:${b.y}px;width:${s.w}px" data-go="${esc(s.other)}" title="${esc(F.byId[s.other].label)}로 이동">${esc(s.lab)}</button>`; }
+  html += tagsHTML(routes, r => real(r.e.from) === ST.sel || real(r.e.to) === ST.sel, boxes);
+  $("stage").innerHTML = html;
+  return [W, H];
+}
+
+/* ---------------- 정리 페이지 (마크다운) ---------------- */
+function md(src){
+  const lines = src.replace(/\r/g, "").split("\n"); const out = []; let i = 0, para = [];
+  const flush = () => { if (para.length){ const t = para.join(" "); out.push(/^비유하면|^비유로/.test(t) ? `<p class="analogy">${inline(t)}</p>` : `<p>${inline(t)}</p>`); para = []; } };
+  const LR = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+  const build = (it, a, b) => { const tag = it[a].ord ? "ol" : "ul", base = it[a].ind; let h = `<${tag}>`, k = a; while (k < b){ let j = k+1; while (j < b && it[j].ind > base) j++; h += `<li>${inline(it[k].t)}${j > k+1 ? build(it, k+1, j) : ""}</li>`; k = j; } return h + `</${tag}>`; };
+  const list = () => { const items = []; while (i < lines.length){ const m = lines[i].match(LR); if (m){ items.push({ind: m[1].length, ord: /\d/.test(m[2]), t: m[3]}); i++; } else if (items.length && /^\s{2,}\S/.test(lines[i])){ items[items.length-1].t += " " + lines[i].trim(); i++; } else break; } return build(items, 0, items.length); };
+  while (i < lines.length){ const l = lines[i]; let m;
+    if (/^```/.test(l)){ flush(); const b = []; i++; while (i < lines.length && !/^```/.test(lines[i])) b.push(lines[i++]); out.push(`<pre><code>${esc(b.join("\n"))}</code></pre>`); i++; continue; }
+    if ((m = l.match(/^#{2,4}\s+(.*)$/))){ flush(); out.push(`<h2>${inline(m[1])}</h2>`); i++; continue; }
+    if (/^\|/.test(l)){ flush(); const rows = []; while (i < lines.length && /^\|/.test(lines[i])){ if (!/^\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i].split("|").slice(1,-1).map(c => `<td>${inline(c.trim())}</td>`).join("")); i++; } out.push(`<table>${rows.map(r => `<tr>${r}</tr>`).join("")}</table>`); continue; }
+    if (/^>\s?/.test(l)){ flush(); out.push(`<blockquote>${inline(l.replace(/^>\s?/, ""))}</blockquote>`); i++; continue; }
+    if (LR.test(l)){ flush(); out.push(list()); continue; }
+    if (!l.trim()){ flush(); i++; continue; }
+    para.push(l.trim()); i++; }
+  flush(); return out.join("");
+}
+function splitPage(src){ // 한 줄 요약은 제목 아래로 뺀다
+  const body = src.replace(/^# .*\n/m, "");
+  const m = body.match(/##\s*한 줄 요약\s*\n+([\s\S]*?)(?=\n##\s|$)/);
+  return {summary: m ? m[1].trim() : "", rest: m ? body.replace(m[0], "") : body};
+}
+
+/* ---------------- ERD (표 구조) ---------------- */
+function erdHTML(names, mine){
+  // names: 그릴 표들, mine: 강조할 표 → 이름표 글자
+  const T = names.map(n => F.tables[n]).filter(Boolean), has = new Set(T.map(t => t.name));
+  const refs = []; T.forEach(t => t.cols.forEach(c => { const p = c.ref && c.ref.split(".")[0]; if (p && has.has(p) && p !== t.name && !refs.some(r => r.from === t.name && r.to === p)) refs.push({from: t.name, to: p}); }));
+  // 층: 다른 표를 가리키지 않는 표가 맨 위, 가리키는 표는 그 아래
+  const lvl = {}; const depth = (n, seen = new Set()) => { if (n in lvl) return lvl[n]; if (seen.has(n)) return 0; seen.add(n);
+    const ps = refs.filter(r => r.from === n).map(r => depth(r.to, seen) + 1); return lvl[n] = ps.length ? Math.max(...ps) : 0; };
+  T.forEach(t => depth(t.name));
+  const TW = 176, GX = 24, GY = 64, per = 3, hOf = t => 42 + 24*t.cols.length + 10;
+  const rows = []; T.forEach(t => (rows[lvl[t.name]] ||= []).push(t));
+  const lines = []; rows.filter(Boolean).forEach(r => { for (let i = 0; i < r.length; i += per) lines.push(r.slice(i, i + per)); });
+  const boxes = {}; let y = 0;
+  const W = per*TW + (per-1)*GX;
+  for (const row of lines){ const x0 = (W - (row.length*TW + (row.length-1)*GX)) / 2;
+    row.forEach((t, i) => boxes[t.name] = {x: x0 + i*(TW+GX), y, w: TW, h: hOf(t)}); y += Math.max(...row.map(hOf)) + GY; }
+  const H = Math.max(0, y - GY) + 8;
+  // 선: 가리키는 표 위쪽 → 그 표 바로 위 통로 → 가리키는 대상 표 아래쪽 (같은 변에 여러 선이면 나눠 붙인다)
+  const outN = {}, inN = {}, outI = {}, inI = {};
+  refs.forEach(r => { outN[r.from] = (outN[r.from] || 0) + 1; inN[r.to] = (inN[r.to] || 0) + 1; });
+  const ordered = refs.slice().sort((a, b) => boxes[a.to].x - boxes[b.to].x);
+  let lane = {};
+  const paths = ordered.map(r => { const A = boxes[r.from], B = boxes[r.to];
+    const ax = A.x + A.w * (((outI[r.from] = (outI[r.from] || 0) + 1)) / (outN[r.from] + 1)), bx = B.x + B.w * (((inI[r.to] = (inI[r.to] || 0) + 1)) / (inN[r.to] + 1));
+    const k = A.y; lane[k] = (lane[k] || 0) + 1; const my = A.y - 14 - 9 * (lane[k] - 1);
+    const by = B.y + B.h;
+    const pts = A.y > by ? [[ax, A.y], [ax, my], [bx, my], [bx, by + 2]] : [[A.x, A.y + 20], [A.x - 12, A.y + 20], [A.x - 12, by + 14], [bx, by + 14], [bx, by + 2]];
+    return `<path d="M${pts.map(p => p.join(",")).join(" L")}" marker-end="url(#erdah)"><title>${esc(r.from)} → ${esc(r.to)}</title></path>`; });
+  let h = `<div class="erd" style="width:${W}px;height:${H}px"><svg class="edges" width="${W}" height="${H}"><defs><marker id="erdah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7FB2FF"/></marker></defs><g style="stroke:#4F6A86">${paths.join("")}</g></svg>`;
+  for (const t of T){ const b = boxes[t.name], tag = mine[t.name], owner = F.byId[t.owner];
+    h += `<div class="tbl${tag ? " mine" : ""}" style="left:${b.x}px;top:${b.y}px"${tag ? "" : ` data-go="${esc(t.owner)}" title="${esc(owner.label)} 노드로 이동"`}><div class="th"><span title="${esc(t.note || t.name)}">${esc(t.name)}</span><small>${esc(tag || "다른 노드")}</small></div>${t.cols.map(c => `<div class="r" title="${esc([c.note, c.ref && "→ " + c.ref].filter(Boolean).join(" "))}"><span>${esc(c.name)}</span>${c.key ? `<b class="${/PK/.test(c.key) ? "pk" : "fk"}">${esc(c.key)}</b>` : ""}</div>`).join("")}<div style="height:10px"></div></div>`; }
+  return h + `</div>`;
+}
+const ERD_LEG = `<span class="erdleg"><span><b class="pk">PK</b> 기본 키</span><span><b class="fk">FK</b> 다른 표를 가리킴 (화살표 쪽)</span></span>`;
+function nodeTables(n){
+  // 이 노드가 맡거나 쓰는 표 + 그 표가 가리키는 표
+  const mine = {};
+  (n.tables || []).forEach(t => mine[t.name] = "이 노드");
+  (n.uses_tables || []).forEach(u => { if (F.tables[u.table] && !mine[u.table]) mine[u.table] = u.how === "write" ? "씀" : "읽음"; });
+  const names = Object.keys(mine);
+  names.slice().forEach(nm => F.tables[nm].cols.forEach(c => { const p = c.ref && c.ref.split(".")[0]; if (p && F.tables[p] && !names.includes(p)) names.push(p); }));
+  return {names, mine};
+}
+
+/* ---------------- 오른쪽 패널 ---------------- */
+let panelFor = null;
+function renderPanel(){
+  const p = $("panel"), keep = panelFor === (ST.erdOpen ? "#erd" : ST.sel) ? (p.querySelector(".pscroll") || {}).scrollTop : 0;
+  p.classList.remove("wide");
+  if (ST.erdOpen){
+    panelFor = "#erd"; p.classList.add("wide");
+    const names = Object.keys(F.tables);
+    p.innerHTML = `<div class="pscroll"><div><div class="pills"><span class="pill o">전체 데이터 구조</span></div><h2 class="ptitle">데이터 구조 (ERD)</h2><p class="psum">흐름도에 적힌 표 ${names.length}개를 한 장에 모았습니다. 표를 누르면 그 표를 맡은 노드로 갑니다.</p></div>
+      <div class="sec"><h3 style="display:flex;justify-content:space-between">표 ${names.length}개 ${ERD_LEG}</h3>${erdHTML(names, {})}</div>
+      <div class="sec"><h3>표를 쓰는 노드</h3><ul class="conn">${names.map(t => `<li><span class="k" style="width:140px;font-family:var(--mono);font-size:12.5px;color:#CFE0E4;overflow:hidden;text-overflow:ellipsis">${esc(t)}</span><span>${(F.users[t] || []).map(([id, how]) => `<a data-sel="${esc(id)}">${esc(shortName(F.byId[id].label))}</a> <span class="l">${how === "own" ? "맡음" : how === "write" ? "씀" : "읽음"}</span>`).join(", ")}</span></li>`).join("")}</ul></div></div>
+      <div class="pfoot"><button class="btn grow" id="erd-close">닫기</button></div>`;
+    p.querySelectorAll("[data-sel],[data-go]").forEach(a => a.onclick = () => { ST.erdOpen = false; select(a.dataset.sel || a.dataset.go, ST.view !== "full"); });
+    $("erd-close").onclick = () => { ST.erdOpen = false; renderPanel(); };
+    p.querySelector(".pscroll").scrollTop = keep || 0;
+    return;
+  }
+  const n = F.byId[ST.sel]; panelFor = ST.sel;
+  if (!n){ p.innerHTML = `<div class="empty">노드를 누르면 여기에 정리 페이지가 열려요.<br><br>흐린 빗금 노드는 끝났지만 아직 안 읽은 노드예요. 읽고 "이해했어요"를 누르면 안개가 걷힙니다.</div>`; return; }
+  const s = vstat(n), pg0 = S.pages[n.id] || {}, bad = failed(n);
+  const area = F.areas.find(a => a.id === n.area), lane = F.lanes.find(l => l.id === F.laneOf(n.id));
+  const pillTxt = bad ? "정리 실패" : {ok:"이해함", fog:"완료 · 아직 안 읽음", sum:"정리 페이지 만드는 중", cur:"지금 작업 중", todo:"예정"}[s];
+  const conn = F.edges.filter(e => e.to === n.id).map(e => [e.from, "받음", e.label]).concat(F.edges.filter(e => e.from === n.id).map(e => [e.to, "보냄", e.label]));
+  const pg = pg0.md ? splitPage(pg0.md) : null;
+  let h = `<div class="pscroll"><div><div class="pills"><span class="pill ${bad ? "bad" : s === "fog" ? "" : s}">${pillTxt}</span><span class="pill o">${esc([area && area.name, lane && lane.name].filter(Boolean).join(" · "))}</span>${pg0.md && pg0.stale ? '<span class="pill o">옛 내용 · 다시 정리 예정</span>' : ""}</div><h2 class="ptitle">${esc(n.label)}</h2>`;
+  if (pg && pg.summary) h += `<p class="psum">${inline(pg.summary)}</p>`;
+  h += `</div>`;
+  if (conn.length) h += `<div class="sec"><h3>연결</h3><ul class="conn">${conn.map(([id, k, l]) => `<li><span class="k">${k}</span><span><a data-sel="${esc(id)}">${esc(F.byId[id].label)}</a>${F.areaOf(id) !== n.area && F.areas.length ? ` <span class="l">(${esc((F.areas.find(a => a.id === F.areaOf(id)) || {}).name || "")})</span>` : ""}${l ? ` <span class="l">— ${esc(short(l))}</span>` : ""}</span></li>`).join("")}</ul></div><div class="hr"></div>`;
+  if (s === "cur") h += `<div class="note">개발 세션이 지금 이 단계를 만들고 있어요. 끝나면 정리 세션이 자동으로 페이지를 써서 여기에 붙입니다.</div>`;
+  else if (s === "todo") h += `<div class="note">아직 시작하지 않은 단계예요. 개발 세션이 작업을 시작하면 형광으로 빛나요.</div>`;
+  else if (s === "sum") h += `<div class="note sum">${pg0.job.status === "running" ? "정리 세션이 이 노드의 페이지를 쓰고 있어요. 다 되면 바로 여기에 나타나요." : "정리 차례를 기다리는 중이에요."}</div>`;
+  if (bad) h += `<div class="note bad">정리 세션이 실패했어요: ${esc(pg0.job.error || "")}<br>노드 내용이 바뀌거나 감시 프로그램을 다시 켜면 다시 시도해요.</div>`;
+  const tb = nodeTables(n), ownsTables = (n.tables || []).length > 0;
+  if (ownsTables) h += `<div class="sec"><h3 style="display:flex;justify-content:space-between;gap:12px">데이터 구조 ${ERD_LEG}</h3>${erdHTML(tb.names, tb.mine)}</div>`;
+  else if ((n.uses_tables || []).some(u => F.tables[u.table])) h += `<div class="sec"><h3>쓰는 표</h3><ul class="conn">${n.uses_tables.filter(u => F.tables[u.table]).map(u => `<li><span class="k">${u.how === "write" ? "씀" : "읽음"}</span><span><code>${esc(u.table)}</code> <span class="l">— 맡은 노드</span> <a data-sel="${esc(F.tables[u.table].owner)}">${esc(shortName(F.byId[F.tables[u.table].owner].label))}</a></span></li>`).join("")}</ul></div>`;
+  if (pg){
+    const ck = pg0.checks || [], okN = ck.filter(c => c.ok).length, badC = ck.filter(c => !c.ok);
+    const ev = ck.length ? `<p class="ev${badC.length ? " bad" : ""}">${badC.length ? `근거 코드 줄 ${badC.length}곳을 확인하지 못했어요` : `✓ 근거 코드 줄 ${okN}곳 모두 실제로 있음`}</p>${badC.length ? `<ul class="evbad">${badC.map(c => `<li><code>${esc(c.ref)}</code> ${esc(c.reason)}</li>`).join("")}</ul>` : ""}` : "";
+    h += `<div class="md">${md(pg.rest).replace(/<h2>근거<\/h2>/, `<h2>근거</h2>${ev}`)}</div>`;
+  } else if (n.status === "done" && !pg0.job){
+    h += `<div class="note">${LIVE ? "정리 페이지가 아직 없어요." : "정리 페이지가 아직 없어요. 감시 프로그램을 켜면 자동으로 만들어져요."}</div>`;
+  }
+  if (!pg && (n.what || n.why)) h += `<div class="facts">${n.what ? `<div><b>무엇을 했나</b>${esc(n.what)}</div>` : ""}${n.why ? `<div><b>왜</b>${esc(n.why)}</div>` : ""}</div>`;
+  h += `</div>`;
+  if (n.status === "done" && LIVE) h += `<div class="pfoot">${s === "ok" ? `<button class="btn grow" id="p-un">다시 안개로</button>` : `<button class="btn light" id="p-ok">이해했어요</button>`}<button class="btn" id="p-next">다음 노드</button></div>`;
+  p.innerHTML = h;
+  if (ownsTables) p.classList.add("wide");
+  p.querySelector(".pscroll").scrollTop = keep || 0;
+  p.querySelectorAll("[data-sel],.tbl[data-go]").forEach(a => a.onclick = () => select(a.dataset.sel || a.dataset.go, ST.view === "flow"));
+  $("p-ok") && ($("p-ok").onclick = () => setUnderstood(n.id, true));
+  $("p-un") && ($("p-un").onclick = () => setUnderstood(n.id, false));
+  $("p-next") && ($("p-next").onclick = () => { const order = F.nodes.map(x => x.id), i = order.indexOf(n.id);
+    const nx = [...order.slice(i+1), ...order.slice(0, i)].find(id => vstat(F.byId[id]) === "fog"); if (nx) select(nx, ST.view === "flow"); else toast("안 읽은 노드가 없어요"); });
+}
+async function setUnderstood(id, value){
+  try {
+    const r = await fetch("/api/understood", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id, value})});
+    if (!r.ok) throw new Error(r.status);
+    if (value) toast(`「${shortName(F.byId[id].label)}」 안개가 걷혔어요`);
+  } catch { toast("저장하지 못했어요. 감시 프로그램이 켜져 있는지 확인해 주세요."); }
   poll(true);
 }
 
-function render() {
-  const flow = S.flow;
-  $("title").textContent = (flow && flow.title) || "흐름도";
-  $("meta").textContent = `프로필: ${S.profile}` + (flow && flow.updated ? ` · 갱신 ${flow.updated}` : "");
-  const banner = $("banner");
-  banner.textContent = S.flow_error ? `흐름도 오류: ${S.flow_error}` : "";
-  banner.classList.toggle("show", !!S.flow_error);
-  if (flow && (!userPicked || !flow.nodes.some(n => n.id === selected))) {
-    selected = flow.current || (flow.nodes.find(n => n.status === "current") || {}).id || selected;
-    if (!flow.nodes.some(n => n.id === selected)) selected = null;
-  }
-  drawMap(); drawPanel();
+/* ---------------- 머리말 · 목록 ---------------- */
+function renderHeader(){
+  $("h-title").textContent = S.flow.title || "흐름도";
+  $("h-prof").textContent = `학습 프로필 ${S.profile}` + (S.flow.updated ? ` · 갱신 ${S.flow.updated.replace("T", " ").slice(0, 16)}` : "");
+  const order = {ok:0, fog:1, sum:2, cur:3, todo:4};
+  const st = F.nodes.map(vstat).sort((a,b) => order[a]-order[b]);
+  const cnt = k => st.filter(x => x === k).length;
+  $("h-count").textContent = `${cnt("ok")} / ${F.nodes.length}`;
+  $("h-bar").innerHTML = st.map(s => `<span class="c-${s}"></span>`).join("");
+  $("h-leg").innerHTML = [["ok","이해함"],["fog","안개"],["sum","정리 중"],["cur","작업 중"],["todo","예정"]].map(([k,t]) => `<span><i class="sw c-${k}"></i>${t} <b>${cnt(k)}</b></span>`).join("");
+  renderLive();
 }
+let connected = true;
+function renderLive(){
+  const cur = F && F.nodes.find(n => n.status === "current");
+  $("h-live").innerHTML = !LIVE ? `<span class="dot fog"></span>정지 화면` : !connected ? `<span class="dot off"></span>감시 프로그램과 연결 끊김` : cur ? `<span class="dot cur"></span>개발 세션이 ${esc(shortName(cur.label))} 작업 중` : `<span class="dot ok"></span>개발 세션 대기 중`;
+  $("h-live").onclick = () => cur && select(cur.id, true);
+}
+function renderTree(){
+  const q = $("q").value.trim().toLowerCase();
+  const groups = F.areas.length ? F.areas.map(a => ({id: a.id, name: a.name, area: true})) : F.lanes.map(l => ({id: l.id, name: l.name}));
+  const inG = (n, g) => g.area ? n.area === g.id : F.laneOf(n.id) === g.id;
+  $("tree").innerHTML = "";
+  for (const g of groups){
+    const all = F.nodes.filter(n => inG(n, g)), nodes = all.filter(n => !q || n.label.toLowerCase().includes(q));
+    if (!nodes.length && (q || !all.length)) continue;
+    const ok = all.filter(n => vstat(n) === "ok").length, hasCur = all.some(n => vstat(n) === "cur");
+    const li = document.createElement("li");
+    const on = g.area && ST.view === "flow" && ST.area === g.id;
+    li.innerHTML = `<button class="area-h${on ? " on" : ""}"${g.area ? "" : " disabled"}><span style="display:flex;align-items:center;gap:8px">${esc(g.name)}${hasCur ? '<span class="dot cur"></span>' : ""}</span><small>${ok} / ${all.length}</small></button><ul style="padding:0 0 6px 10px">${nodes.map(n => { const s = vstat(n); return `<li><button class="nrow${s==="ok"||s==="cur" ? " lit" : ""}${n.id===ST.sel ? " sel" : ""}" data-id="${esc(n.id)}"><span class="dot ${s}"></span>${esc(n.label)}</button></li>`; }).join("")}</ul>`;
+    if (g.area) li.querySelector(".area-h").onclick = () => { ST.view = "flow"; ST.area = g.id; ST.erdOpen = false; render(); };
+    li.querySelectorAll(".nrow").forEach(b => b.onclick = () => select(b.dataset.id, ST.view !== "full"));
+    $("tree").append(li);
+  }
+}
+$("q").addEventListener("input", renderTree);
 
+/* ---------------- 이동 · 그리기 ---------------- */
+function select(id, follow){
+  if (!F.byId[id]) return;
+  ST.sel = id; ST.picked = true; ST.erdOpen = false;
+  if (follow && ST.view !== "full" && F.areas.length){ ST.view = "flow"; ST.area = F.areaOf(id); }
+  render();
+  const el = document.querySelector(`.node[data-id="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({block: "nearest", inline: "nearest", behavior: "smooth"});
+}
+function fitZoom(W){ return Math.max(.4, Math.min(1, ($("canvas").clientWidth - 24) / W)); }
+function saveHash(){
+  const h = new URLSearchParams({view: ST.view}); if (ST.sel) h.set("sel", ST.sel); if (ST.view === "flow" && ST.area) h.set("area", ST.area); if (ST.erdOpen) h.set("erd", "1");
+  history.replaceState(null, "", "#" + h.toString());
+}
+function render(){
+  if (!S.flow){ renderBlank(); return; }
+  F = derive();
+  if (ST.sel && !F.byId[ST.sel]) ST.sel = null;
+  if (!ST.picked || !ST.sel){ const cur = F.nodes.find(n => n.status === "current"); ST.sel = (cur || F.nodes[0]).id; }
+  if (!F.areas.length && ST.view !== "full") ST.view = "full";
+  if (ST.view === "flow" && (!ST.area || !F.areas.some(a => a.id === ST.area))) ST.area = F.areaOf(ST.sel) || F.areas[0].id;
+  $("app").querySelector(".main").classList.remove("hidden");
+  renderHeader(); renderTree();
+  $("open-erd").classList.toggle("hidden", !Object.keys(F.tables).length);
+  document.querySelectorAll("#views button").forEach(b => { b.setAttribute("aria-pressed", b.dataset.v === ST.view); b.disabled = b.dataset.v !== "full" && !F.areas.length; b.title = b.disabled ? "flow.json에 areas(구역)가 있으면 쓸 수 있어요" : ""; });
+  const area = F.areas.find(a => a.id === ST.area);
+  $("crumb").innerHTML = ST.view === "full" ? `노드 ${F.nodes.length}개 · 연결 ${F.edges.length}개` : ST.view === "areas" ? `구역 ${F.areas.length}개 · 구역을 누르면 안으로 들어가요` : `전체 › <b>${esc(area.name)}</b>`;
+  $("focus-l").classList.toggle("hidden", ST.view !== "full");
+  $("mm").classList.toggle("hidden", ST.view !== "full");
+  const cur = F.nodes.find(n => n.status === "current");
+  const showJump = cur && ST.view === "flow" && F.areaOf(cur.id) !== ST.area;
+  $("jump").classList.toggle("hidden", !showJump);
+  if (showJump) $("jump").lastElementChild.textContent = `작업 중: ${(F.areas.find(a => a.id === F.areaOf(cur.id)) || {}).name || ""} › ${shortName(cur.label)}`;
+  const [sw, sh] = ST.view === "full" ? viewFull() : ST.view === "areas" ? viewAreas() : viewFlow();
+  if (ST.view === "full" && ST.zoom === null) ST.zoom = fitZoom(sw);   // 처음 열 때 전체가 보이게
+  const z = ST.view === "full" ? ST.zoom : Math.min(1, ($("canvas").clientWidth - 24) / sw);
+  $("stage").style.width = sw + "px"; $("stage").style.height = sh + "px";
+  $("stage").style.transform = z === 1 ? "" : `scale(${z})`;
+  $("sizer").style.width = sw*z + "px"; $("sizer").style.height = sh*z + (ST.view === "full" ? 200 : 40) + "px";
+  $("zl").textContent = Math.round((ST.zoom || 1)*100) + "%";
+  syncMini(); renderPanel(); saveHash();
+  document.querySelectorAll(".node").forEach(el => { el.onclick = () => select(el.dataset.id, false); el.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); select(el.dataset.id, false); } }; });
+  document.querySelectorAll(".tile").forEach(el => el.onclick = () => { ST.view = "flow"; ST.area = el.dataset.area; const ns = F.nodes.filter(n => n.area === ST.area); if (!ns.some(n => n.id === ST.sel)) ST.sel = (ns.find(n => vstat(n) === "cur") || ns.find(n => vstat(n) === "fog") || ns[0]).id; render(); });
+  document.querySelectorAll(".stub").forEach(el => el.onclick = () => select(el.dataset.go, true));
+}
+function renderBlank(){
+  $("h-title").textContent = "flow-tutor"; $("h-prof").textContent = ""; $("h-count").textContent = "0 / 0"; $("h-bar").innerHTML = ""; $("h-leg").innerHTML = "";
+  F = null; renderLive(); $("tree").innerHTML = ""; $("panel").innerHTML = ""; $("mm").classList.add("hidden");
+  $("stage").style.transform = ""; $("stage").style.width = ""; $("sizer").style.width = ""; $("sizer").style.height = "";
+  $("stage").innerHTML = `<div class="blank"><h2>흐름도가 아직 없어요</h2>개발 세션이 상태 폴더에 <code>flow.json</code>을 만들면 여기에 바로 나타나요.</div>`;
+}
+document.querySelectorAll("#views button").forEach(b => b.onclick = () => { ST.view = b.dataset.v; ST.erdOpen = false; if (ST.view === "flow") ST.area = F.areaOf(ST.sel) || ST.area; render(); });
+$("focus").onchange = e => { ST.focus = e.target.checked; render(); };
+$("jump").onclick = () => { const cur = F.nodes.find(n => n.status === "current"); if (cur) select(cur.id, true); };
+$("open-erd").onclick = () => { ST.erdOpen = true; renderPanel(); saveHash(); };
+document.querySelectorAll(".z button").forEach(b => b.onclick = () => { const z = b.dataset.z; ST.zoom = z === "+" ? Math.min(1.5, ST.zoom + .1) : z === "-" ? Math.max(.4, ST.zoom - .1) : z === "fit" ? fitZoom(FULL.W) : 1; render(); });
+$("canvas").addEventListener("scroll", syncMini);
+$("mmap").addEventListener("click", ev => { const r = $("mmap").getBoundingClientRect(), c = $("canvas");
+  c.scrollLeft = ((ev.clientX - r.left - 10) / 200 * FULL.W) * ST.zoom - c.clientWidth/2; c.scrollTop = ((ev.clientY - r.top - 10) / 130 * FULL.H) * ST.zoom - c.clientHeight/2; });
+window.addEventListener("resize", () => S && S.flow && render());
+
+/* ---------------- 실시간: 감시 프로그램에 1초마다 묻는다 ---------------- */
+function announce(prev){
+  // 바뀐 것을 짧게 알린다: 작업 시작 · 정리 페이지 붙음 · 정리 실패
+  if (!prev || !prev.flow || !S.flow) return;
+  const was = Object.fromEntries(prev.flow.nodes.map(n => [n.id, n]));
+  for (const n of S.flow.nodes){ const o = was[n.id]; if (!o) continue;
+    const pp = prev.pages[n.id] || {}, np = S.pages[n.id] || {};
+    if (n.status === "current" && o.status !== "current") toast(`개발 세션이 「${shortName(n.label)}」 작업을 시작했어요`);
+    else if (np.md && np.updated !== pp.updated) toast(`「${shortName(n.label)}」 정리 페이지가 붙었어요`);
+    else if (np.job && np.job.status === "failed" && !(pp.job && pp.job.status === "failed")) toast(`「${shortName(n.label)}」 정리에 실패했어요`);
+  }
+}
 let lastVersion = -1;
-async function poll(force = false) {
-  const live = $("live");
+async function poll(force = false){
   try {
-    const r = await fetch("/api/state", { cache: "no-store" });
+    const r = await fetch("/api/state", {cache: "no-store"});
     const data = await r.json();
-    live.textContent = "실시간"; live.classList.remove("off");
-    if (force || data.version !== lastVersion) { lastVersion = data.version; S = data; render(); }
-  } catch {
-    live.textContent = "감시 프로그램과 연결 끊김"; live.classList.add("off");
-  }
+    const wasOff = !connected; connected = true;
+    if (force || data.version !== lastVersion){ lastVersion = data.version; const prev = S; S = data; announce(prev); showBanner(); render(); }
+    else if (wasOff) renderLive();
+  } catch { if (connected){ connected = false; renderLive(); } }
 }
+function showBanner(){ $("banner").textContent = S.flow_error ? `흐름도 오류: ${S.flow_error}` + (S.flow ? " (마지막 정상 흐름도를 보여 주는 중)" : "") : ""; $("banner").classList.toggle("hidden", !S.flow_error); }
 
-if (LIVE) { poll(); setInterval(poll, 1000); }
-else { S = EMBEDDED; $("live").textContent = "정지 화면"; $("live").classList.add("off"); render(); }
+// 주소 #view=full&sel=노드id (예전 형식 #노드id 도 됨)
+if (location.hash.length > 1){
+  const raw = decodeURIComponent(location.hash.slice(1));
+  if (raw.includes("=")){ const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get("sel")){ ST.sel = h.get("sel"); ST.picked = true; } if (["full","areas","flow"].includes(h.get("view"))) ST.view = h.get("view"); if (h.get("area")) ST.area = h.get("area"); if (h.get("erd")) ST.erdOpen = true; if (h.get("zoom")) ST.zoom = +h.get("zoom"); }
+  else { ST.sel = raw; ST.picked = true; }
+}
+if (LIVE){ poll(); setInterval(poll, 1000); }
+else { S = EMBEDDED; showBanner(); render(); }
 </script>
 </body>
 </html>
