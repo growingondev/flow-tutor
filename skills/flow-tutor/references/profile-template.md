@@ -1,6 +1,7 @@
 # 학습 프로필 양식
 
-`.flow-tutor/profile.md`로 복사해서 쓴다. 맨 위 `id`는 설명 캐시의 키이므로 한 번 정하면 바꾸지 않는다.
+`flow_tutor.py init`이 아래 양식을 `.flow-tutor/profile.md`로 만들어 준다. 정리 세션은 이 파일을 보고 깊이·길이·말투를 정한다.
+맨 위 `id`는 정리 페이지에 기록되는 프로필 이름이다.
 
 ```markdown
 ---

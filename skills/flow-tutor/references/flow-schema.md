@@ -1,34 +1,37 @@
 # flow.json 형식
 
+`.flow-tutor/flow.json`은 **개발 세션만** 쓴다. 정리 페이지·이해 표시는 여기에 넣지 않는다 (감시 프로그램이 `pages/`·`state.json`에 따로 둔다).
+
 ```json
 {
   "version": 1,
   "title": "(예시) 레이스 한 판의 흐름",
   "updated": "2026-12-16T10:00:00+09:00",
-  "current": "physics",
+  "current": "netsync",
   "nodes": [
     {
       "id": "physics",
       "label": "물리·충돌",
       "group": "client",
-      "status": "current",
-      "understood": false,
-      "what": "차량과 바리케이드 충돌 판정을 추가했다",
-      "why": "부딪힌 뒤 튕겨 나가는 방향이 프레임마다 달라지던 문제를 막으려고",
+      "status": "done",
+      "what": "차와 바리케이드가 겹치면 밀어내고 법선 방향으로 튕긴다",
+      "why": "부딪힌 뒤 튕기는 방향이 프레임마다 달라지지 않게 하려고",
       "evidence": [
-        { "file": "Assets/Scripts/Example/CarCollision.cs", "lines": "42-78", "note": "OnCollisionEnter에서 법선 방향 계산" }
-      ],
-      "explanations": {
-        "default": {
-          "text": "…프로필에 맞춘 설명…",
-          "made_from": ["Assets/Scripts/Example/CarCollision.cs:42-78"],
-          "updated": "2026-12-16T10:05:00+09:00"
-        }
-      }
+        { "file": "src/physics.py", "lines": "22-36", "note": "resolve_collision: 겹침 계산과 반사" }
+      ]
+    },
+    {
+      "id": "netsync",
+      "label": "네트워크 동기화",
+      "group": "client",
+      "status": "current",
+      "what": "",
+      "why": "",
+      "evidence": []
     }
   ],
   "edges": [
-    { "from": "loop", "to": "physics", "label": "매 FixedUpdate" }
+    { "from": "physics", "to": "netsync", "label": "매 틱 위치" }
   ]
 }
 ```
@@ -37,18 +40,19 @@
 
 | 칸 | 필수 | 뜻 |
 |---|---|---|
-| `id` | ✅ | 영어 소문자·숫자·`-`. 바꾸지 않는다 (설명 캐시의 키) |
-| `label` | ✅ | 화면에 보이는 이름. 기능 단계 이름으로 (파일 이름 X) |
-| `group` | | 묶음. 예: `client`, `server`, `db`, `infra`. 화면에서 색으로 구분 |
+| `id` | ✅ | 영어 소문자·숫자·`-`. **바꾸지 않는다** (정리 페이지 파일 이름·이해 표시의 키) |
+| `label` | ✅ | 화면에 보이는 이름. 기능 단계 이름 (파일 이름 X) |
+| `group` | | 묶음. 예: `client`, `server`, `db`, `infra` |
 | `status` | ✅ | `todo` / `current` / `done` |
-| `understood` | | 사용자가 이해했다고 한 노드면 `true` |
-| `what` | ✅ | 무엇을 했나 (한두 문장, 사실만) |
-| `why` | ✅ | 왜 그렇게 했나 (한두 문장) |
-| `evidence` | ✅ | 근거 코드. `file`·`lines`는 직접 읽어서 확인한 것만 |
-| `explanations` | | 프로필 id → 설명. 프로필 id는 `profile.md` 맨 위의 `id` |
-| `edges[].label` | | 연결에 붙는 짧은 말 (호출 방식, 주기, 데이터 형태 등) |
+| `what` | done이면 ✅ | 무엇을 했나 (한두 문장, 사실만) |
+| `why` | done이면 ✅ | 왜 그렇게 했나 (한두 문장) |
+| `evidence` | done이면 ✅ | 근거 코드 `{file, lines, note}`. 프로젝트 루트 기준 상대경로, 직접 확인한 줄만 |
+| `edges[].label` | | 연결에 붙는 짧은 말 (호출 방식, 주기, 데이터 형태) |
+| `current` (맨 위) | | 지금 작업 중인 노드 id 또는 `null`. `status: "current"` 노드와 같아야 함 |
 
 ## 규칙
-- `current`인 노드는 최대 하나. 맨 위 `current` 칸과 같은 값으로 맞춘다.
-- 노드는 기능 흐름 단계 5~12개 정도로 유지한다. 너무 많아지면 묶는다.
-- 노드를 지울 때는 사용자에게 먼저 묻는다 (설명 캐시도 같이 사라짐).
+- `current` 노드는 최대 하나.
+- 노드는 기능 단계 5~12개 정도. 너무 많으면 묶는다.
+- 노드를 지우거나 쪼갤 때는 먼저 사용자에게 묻는다.
+- 감시 프로그램은 done 노드의 `label`·`what`·`why`·`evidence`가 바뀌면 정리 페이지를 다시 만든다.
+- 검사: `python3 <스킬>/scripts/flow_tutor.py check`

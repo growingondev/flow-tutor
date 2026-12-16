@@ -1,59 +1,64 @@
 ---
 name: flow-tutor
-description: AI가 코드를 만들거나 고치는 동안 그 작업을 "기능 흐름 단위" 흐름도로 정리하고, 사용자 학습 프로필에 맞춰 각 단계를 설명한다. 사용자가 "흐름도로 보여줘", "지금 어디 만드는 거야", "이 단계 설명해줘", "학습 모드", "flow tutor"라고 하거나, 개발 작업을 하면서 배우고 싶다고 할 때 쓴다. Use when the user wants to learn while the agent codes — feature-level flow diagram plus profile-tailored explanations.
+description: 개발 기획 흐름도를 바탕으로, AI가 개발하는 동안 지금 작업 중인 단계를 흐름도에 실시간으로 표시하고 끝난 단계는 사용자 학습 프로필에 맞춘 정리 페이지로 남긴다. 사용자가 "flow tutor", "흐름도 학습 모드", "흐름도에 표시하면서 개발해", "학습 모드 켜 줘"라고 하거나, 개발하면서 배우고 싶다고 할 때 쓴다. Use when the user wants to learn from the agent's coding work via a live feature-flow diagram and profile-tailored summaries.
 ---
 
 # flow-tutor — 흐름도 학습 도우미
 
-AI가 개발하는 동안 **"지금 기능 흐름의 어디를, 왜 만드는지"**를 흐름도에 남기고,
-사용자가 노드를 고르면 **그 사람의 학습 프로필에 맞춘 설명**을 준다.
+세 쪽이 파일로만 주고받으며 일한다. 이 문서는 **개발 세션**(지금 이 스킬을 읽은 에이전트)이 할 일이다.
 
-이 스킬은 Claude Code와 Codex 양쪽에서 같은 방식으로 동작해야 한다.
-그래서 **파일 읽기·쓰기, 셸에서 Python 실행, 텍스트 출력만** 쓴다.
-특정 에이전트에만 있는 기능(hooks, 전용 도구, 모델 메모리)에 기대지 않는다.
-
-## 상태 파일 (작업 중인 프로젝트 루트의 `.flow-tutor/`)
-
-| 파일 | 내용 | 누가 쓰나 |
+| 쪽 | 누가 | 쓰는 파일 |
 |---|---|---|
-| `.flow-tutor/profile.md` | 학습 프로필 | 처음 한 번 사용자와 함께 만들고, 사용자가 고친다 |
-| `.flow-tutor/flow.json` | 흐름도 상태 (노드·연결·현재 위치·설명) | 에이전트 |
-| `.flow-tutor/flow.html` | 클릭해서 보는 흐름도 화면 | `scripts/render_flow.py`가 만든다 |
+| 개발 세션 | 이 에이전트 (Claude Code 또는 Codex) | `.flow-tutor/flow.json` **만** |
+| 감시 프로그램 | `scripts/flow_tutor.py watch` (AI 아님) | `pages/`, `state.json` |
+| 정리 세션 | 감시 프로그램이 `claude -p`·`codex exec`로 실행 (읽기 전용) | 없음 (출력만) |
 
-상태는 전부 이 파일에만 둔다. 다음 세션이나 다른 에이전트(Claude ↔ Codex)도 이 파일만 읽으면 이어서 할 수 있어야 한다.
+경로 표기: `<스킬>`은 이 `SKILL.md`가 있는 폴더다. `.flow-tutor/`는 작업 중인 프로젝트 루트에 둔다.
 
-## 동작 순서
+## 1. 처음 켤 때 (한 번)
 
-### 1. 시작할 때
-1. `.flow-tutor/profile.md`가 있는지 본다.
-   - 없으면 `references/profile-template.md`를 복사해 두고, 템플릿의 질문 3~5개만 사용자에게 묻고 채운다. 길게 인터뷰하지 않는다.
-2. `.flow-tutor/flow.json`이 있으면 읽고 이어서 쓴다. 없으면 `references/flow-schema.md` 형식대로 새로 만든다.
+1. 준비: `python3 <스킬>/scripts/flow_tutor.py init`
+   → `.flow-tutor/pages/`와 `.flow-tutor/profile.md`(양식)가 생긴다.
+2. **학습 프로필**: `profile.md`가 양식 그대로면 `references/profile-template.md`의 질문 3~5개만 사용자에게 묻고 채운다. 길게 인터뷰하지 않는다.
+3. **흐름도는 개발 기획에서 가져온다.** 사용자에게 기획 흐름도가 어디 있는지 묻고(문서·이미지·노션 등), 읽어서 `references/flow-schema.md` 형식으로 `.flow-tutor/flow.json`을 만든다.
+   - 노드는 파일이 아니라 **기능 단계**다. 모든 노드는 `todo`로 시작한다.
+   - 기획 흐름도의 단위가 너무 크면 쪼갤 안을 보여 주고 **사용자 확인 후** 쪼갠다.
+   - 다 만들면 노드 목록을 보여 주고 맞는지 한 번 확인받는다.
+4. 형식 검사: `python3 <스킬>/scripts/flow_tutor.py check`
+5. 사용자에게 **다른 터미널**에서 감시 프로그램을 켜 달라고 안내한다 (개발 세션이 직접 띄우지 않는다):
+   ```bash
+   python3 <스킬>/scripts/flow_tutor.py watch --agent claude   # Codex로 정리하려면 --agent codex
+   ```
+   브라우저에 흐름도 화면이 열린다 (기본 http://127.0.0.1:8765/).
+6. `.flow-tutor/`를 git에 올릴지 사용자에게 묻는다. 기본은 `.gitignore`에 넣는 것.
 
-### 2. 개발 작업을 하는 동안
-- 의미 있는 작업 단위(기능 하나, 버그 하나)가 끝날 때마다 `flow.json`을 고친다. 줄 하나 바꿀 때마다 고치지 않는다.
-- 노드는 **파일이 아니라 기능 흐름의 단계**다. 예: `입력 처리 → 게임 루프 → 물리·충돌 → 네트워크 동기화 → 서버 → 랭킹 DB`.
-  파일·함수는 노드 안의 `evidence`에 적는다.
-- 지금 손대는 노드는 `status: "current"`로 두고, 끝나면 `"done"`으로 바꾼다. `current`는 한 번에 하나만 둔다.
-- 각 노드의 `what`(무엇을 했나)과 `why`(왜 그렇게 했나)는 짧게, 사실만 쓴다.
-- 고친 뒤에는 화면을 다시 만든다:
-  ```bash
-  python3 <이 스킬 폴더>/scripts/render_flow.py .flow-tutor/flow.json
-  ```
-  만들어진 `.flow-tutor/flow.html` 경로를 사용자에게 한 줄로 알린다.
+## 2. 개발하는 동안
 
-### 3. 사용자가 노드 설명을 원할 때
-- 사용자가 노드 이름이나 id를 말하면 `references/explain-rules.md` 규칙대로 설명을 만든다.
-- 만든 설명은 그 노드의 `explanations`에 프로필 id를 키로 저장한다. 같은 노드와 같은 프로필 조합은 다시 만들지 않고 저장된 것을 쓴다. 코드가 바뀌어 `evidence`가 달라졌으면 다시 만든다.
-- 사용자가 "이해했어"라고 하면 그 노드에 `understood: true`를 넣는다.
+- **작업을 시작할 때**: 그 기능에 해당하는 노드를 `status: "current"`로, 맨 위 `current`도 같은 id로 바꾼다. `current`는 한 번에 하나뿐이다.
+- **노드를 끝냈을 때** (기능 하나가 동작하는 단위. 줄 하나 고칠 때마다 아님):
+  - `status: "done"`
+  - `what`: 무엇을 했나 (한두 문장, 사실만)
+  - `why`: 왜 그렇게 했나 (한두 문장)
+  - `evidence`: 핵심 코드 위치 `{file, lines, note}` — **직접 확인한 줄만**. 프로젝트 루트 기준 상대경로
+  - 맨 위 `current`는 다음 작업 노드로, 없으면 `null`
+  - `updated`를 지금 시각으로 — 짐작하지 말고 셸에서 `date +%Y-%m-%dT%H:%M:%S%z`로 확인한다. 확인할 수 없으면 이 칸을 지운다
+- 고친 뒤에는 `flow_tutor.py check`로 형식을 확인한다. 오류가 나면 바로 고친다.
+- 끝난 노드의 정리 페이지는 감시 프로그램이 정리 세션을 불러 **자동으로** 만든다. 개발 세션은 설명을 쓰지 않는다.
+- 이미 끝난 노드를 다시 고치면 `what`·`why`·`evidence`를 고쳐 둔다. 내용이 바뀌면 정리 페이지도 자동으로 다시 만들어진다.
+
+## 3. 기획이 바뀔 때
+- 노드 추가·이름 변경은 바로 반영하고 한 줄로 알린다.
+- **노드를 지우거나 쪼갤 때는 먼저 사용자에게 묻는다.** 지우면 그 노드의 정리 페이지와 이해 표시가 쓸모없어진다.
+- 노드 `id`는 바꾸지 않는다 (정리 페이지·이해 표시의 키).
 
 ## 꼭 지킬 것
-- **근거 없는 설명 금지.** 설명마다 근거 코드 위치(`파일:줄`)를 붙인다. 직접 읽어서 확인한 줄만 적는다. 확인하지 못했으면 "확인하지 않음"이라고 쓴다.
-- 흐름도를 처음 그릴 때는 에이전트가 초안을 만들고, 사용자에게 "단계 나눈 게 맞는지" 한 번 묻는다. 사용자가 고친 구조를 그 뒤로 우선한다.
-- 설명의 깊이와 말투는 `profile.md`를 따른다. 프로필에 없는 내용은 기본값(짧게, 비유 하나)으로 한다.
-- `.flow-tutor/`는 학습용 로컬 상태다. 사용자가 원하지 않으면 git에 올리지 않는다(`.gitignore`에 넣을지 물어본다).
+- 개발 세션은 `.flow-tutor/flow.json` 말고 `.flow-tutor/` 안의 다른 파일을 쓰지 않는다 (`pages/`, `state.json`은 감시 프로그램 몫).
+- 흐름도 갱신은 개발을 방해하지 않을 만큼만: 노드 시작·끝에서 한 번씩.
+- 근거 없는 내용은 쓰지 않는다. 확인하지 못한 것은 "확인하지 않음"이라고 쓴다.
 
 ## 참고 파일
 - `references/flow-schema.md` — `flow.json` 형식
 - `references/profile-template.md` — 학습 프로필 양식과 처음 물어볼 질문
-- `references/explain-rules.md` — 노드 설명을 쓰는 규칙
-- `scripts/render_flow.py` — `flow.json` → `flow.html` (Python 표준 라이브러리만 사용)
+- `references/summarizer.md` — 정리 세션 규칙 (감시 프로그램이 정리 세션에 넘긴다)
+- `scripts/flow_tutor.py` — `init` · `check` · `watch` · `render`
+- `assets/viewer.html` — 흐름도 화면
