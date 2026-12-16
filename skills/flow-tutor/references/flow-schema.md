@@ -50,9 +50,54 @@
 | `edges[].label` | | 연결에 붙는 짧은 말 (호출 방식, 주기, 데이터 형태) |
 | `current` (맨 위) | | 지금 작업 중인 노드 id 또는 `null`. `status: "current"` 노드와 같아야 함 |
 
+## 화면 배치와 DB 표 (선택 칸)
+
+노드가 많아지면 화면이 **구역 지도**(구역끼리 어떻게 이어지나)와 **노드 흐름**(구역 하나 안의 노드)으로 나눠 보여 준다. 이때 쓰는 칸이다. 없어도 흐름도는 그대로 동작한다.
+
+```json
+{
+  "groups": [
+    { "id": "client", "name": "클라이언트" },
+    { "id": "server", "name": "게임 서버" },
+    { "id": "db", "name": "DB" }
+  ],
+  "areas": [
+    { "id": "enter", "name": "입장", "desc": "로그인하고 메뉴까지" },
+    { "id": "solo", "name": "혼자 달리기", "desc": "한 판 달리고 기록 제출" }
+  ],
+  "nodes": [
+    { "id": "login", "label": "로그인", "group": "server", "area": "enter", "status": "done",
+      "uses_tables": [{ "table": "users", "how": "write" }], "...": "..." },
+    { "id": "records", "label": "기록 저장 (DB)", "group": "db", "area": "solo", "status": "done",
+      "tables": [
+        { "name": "users", "cols": [{ "name": "id", "key": "PK" }, "nickname"] },
+        { "name": "records", "note": "한 사람의 맵별 최고 기록",
+          "cols": [
+            { "name": "user_id", "key": "PK FK", "ref": "users.id" },
+            { "name": "map_id", "key": "PK" },
+            { "name": "best_ms", "note": "가장 빠른 기록(밀리초)" }
+          ] }
+      ], "...": "..." }
+  ]
+}
+```
+
+| 칸 | 뜻 |
+|---|---|
+| `groups` (맨 위) | 세로 띠(레인)의 순서와 이름. 없으면 노드의 `group` 값을 나온 순서대로 쓴다 |
+| `areas` (맨 위) | 구역 목록 `{id, name, desc}`. **기능 묶음** 단위 (입장 · 결제 · 랭킹 …), 3~6개 |
+| `area` | 노드가 속한 구역 id. `areas`가 있으면 **모든 노드에** 필요 |
+| `tables` | DB 노드에만. 이 노드가 맡는 표 `{name, note, cols}`. 표는 **한 노드에만** 적는다 |
+| `tables[].cols` | 칸 이름 문자열, 또는 `{name, key, ref, note}`. `key`는 `PK` · `FK` · `"PK FK"`, `ref`는 가리키는 `표.칸` |
+| `uses_tables` | 다른 노드의 표를 읽거나 쓰는 노드에 `{table, how: "read" \| "write"}` |
+
+- 표와 칸은 **코드에서 확인한 것만** 적는다 (마이그레이션 · 모델 정의 · 쿼리). 확인하지 못한 칸은 적지 않는다.
+- 정리 페이지의 ERD는 이 칸으로 화면이 그린다. 정리 세션은 표마다 무엇을 담는지 설명한다.
+- `tables`가 바뀌면 그 노드의 정리 페이지도 다시 만들어진다.
+
 ## 규칙
 - `current` 노드는 최대 하나.
-- 노드는 기능 단계 5~12개 정도. 너무 많으면 묶는다.
+- 노드는 기능 단계 5~12개 정도. 그보다 많으면 `areas`로 구역을 나눈다 (구역 하나에 2~8개).
 - 노드를 지우거나 쪼갤 때는 먼저 사용자에게 묻는다.
 - 감시 프로그램은 done 노드의 `label`·`what`·`why`·`evidence`가 바뀌면 정리 페이지를 다시 만든다.
 - 검사: `python3 <스킬>/scripts/flow_tutor.py check`

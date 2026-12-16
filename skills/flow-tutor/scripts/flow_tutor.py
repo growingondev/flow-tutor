@@ -107,6 +107,7 @@ def validate(flow: dict) -> list[str]:
         for j, ev in enumerate(n.get("evidence") or []):
             if not isinstance(ev, dict) or not ev.get("file"):
                 errors.append(f"{nid}: evidence[{j}]에 file 없음")
+    errors += validate_layout(flow, nodes, ids)
     if len(currents) > 1:
         errors.append(f"current 노드가 여러 개: {currents}")
     cur = flow.get("current")
@@ -121,9 +122,97 @@ def validate(flow: dict) -> list[str]:
     return errors
 
 
+def _id_list(items, what: str, errors: list[str]) -> set[str]:
+    """[{id, name}] 목록을 검사하고 id 모음을 돌려준다."""
+    out: set[str] = set()
+    if items is None:
+        return out
+    if not isinstance(items, list):
+        errors.append(f"{what}는 목록이어야 함")
+        return out
+    for i, a in enumerate(items):
+        aid = a.get("id") if isinstance(a, dict) else None
+        if not aid or not ID_RE.match(str(aid)):
+            errors.append(f"{what}[{i}]: id는 영어 소문자·숫자·- 만")
+            continue
+        if aid in out:
+            errors.append(f"{what} id 중복: {aid}")
+        if not a.get("name"):
+            errors.append(f"{what} {aid}: name 없음")
+        out.add(aid)
+    return out
+
+
+def validate_layout(flow: dict, nodes: list, ids: set[str]) -> list[str]:
+    """화면 배치용 칸(groups · areas)과 DB 표(tables · uses_tables) 검사. 모두 선택 칸이다."""
+    errors: list[str] = []
+    groups = _id_list(flow.get("groups"), "groups", errors)
+    areas = _id_list(flow.get("areas"), "areas", errors)
+    tables: dict[str, set[str]] = {}
+    for n in nodes:
+        if not isinstance(n, dict) or not n.get("id"):
+            continue
+        nid = n["id"]
+        if groups and n.get("group") and n["group"] not in groups:
+            errors.append(f"{nid}: group({n['group']})이 groups에 없음")
+        if areas:
+            if not n.get("area"):
+                errors.append(f"{nid}: areas가 있으면 모든 노드에 area 필요")
+            elif n["area"] not in areas:
+                errors.append(f"{nid}: area({n['area']})가 areas에 없음")
+        elif n.get("area"):
+            errors.append(f"{nid}: area를 쓰려면 맨 위 areas 목록이 필요")
+        tl = n.get("tables")
+        if tl is None:
+            continue
+        if not isinstance(tl, list):
+            errors.append(f"{nid}: tables는 목록이어야 함")
+            continue
+        for j, t in enumerate(tl):
+            name = t.get("name") if isinstance(t, dict) else None
+            if not name:
+                errors.append(f"{nid}: tables[{j}]에 name 없음")
+                continue
+            if name in tables:
+                errors.append(f"표 이름 중복: {name} (표는 한 노드에만 적는다)")
+            cols = t.get("cols")
+            if not isinstance(cols, list) or not cols:
+                errors.append(f"{nid}: 표 {name}에 cols 없음")
+                cols = []
+            names = set()
+            for c in cols:
+                cname = c if isinstance(c, str) else (c.get("name") if isinstance(c, dict) else None)
+                if not cname:
+                    errors.append(f"{nid}: 표 {name}에 이름 없는 칸이 있음")
+                    continue
+                names.add(cname)
+                if isinstance(c, dict) and c.get("key") and not set(str(c["key"]).split()) <= {"PK", "FK"}:
+                    errors.append(f"{nid}: {name}.{cname}의 key는 PK / FK / \"PK FK\" 중 하나")
+            tables[name] = names
+    # 다른 표를 가리키는 칸(ref)과 표를 쓰는 노드(uses_tables)는 표를 다 모은 뒤 본다
+    for n in nodes:
+        if not isinstance(n, dict) or not n.get("id"):
+            continue
+        nid = n["id"]
+        for t in n.get("tables") or []:
+            for c in (t.get("cols") or []) if isinstance(t, dict) else []:
+                ref = c.get("ref") if isinstance(c, dict) else None
+                if not ref:
+                    continue
+                tname, _, cname = str(ref).partition(".")
+                if tname not in tables or (cname and cname not in tables[tname]):
+                    errors.append(f"{nid}: {t.get('name')}.{c.get('name')}의 ref({ref})가 가리키는 표·칸이 없음")
+        for j, u in enumerate(n.get("uses_tables") or []):
+            if not isinstance(u, dict) or u.get("table") not in tables:
+                errors.append(f"{nid}: uses_tables[{j}]의 표가 어느 노드의 tables에도 없음")
+            elif u.get("how") not in ("read", "write"):
+                errors.append(f"{nid}: uses_tables[{j}]의 how는 read / write 중 하나")
+    return errors
+
+
 def fingerprint(node: dict) -> str:
     """정리 페이지를 다시 만들어야 하는지 판단하는 값. 이 칸들이 바뀌면 다시 만든다."""
-    key = {k: node.get(k) for k in ("label", "what", "why", "evidence")}
+    key = {k: node.get(k) for k in ("label", "what", "why", "evidence", "tables") if k != "tables" or node.get("tables")}
     return hashlib.sha1(json.dumps(key, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
