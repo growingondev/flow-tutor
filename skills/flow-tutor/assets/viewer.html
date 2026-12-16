@@ -6,150 +6,284 @@
 <title>flow-tutor</title>
 <style>
   :root {
-    --bg: #f7f7f5; --panel: #ffffff; --ink: #1f2328; --muted: #6b7280; --line: #c9ccd1;
-    --done: #2f855a; --current: #d97706; --todo: #9ca3af;
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1f2328; --muted: #6b7280; --line: #c9ccd1; --soft: #eef0f2;
+    --done: #2f855a; --current: #d97706; --todo: #9ca3af; --bad: #c53030; --accent: #2f6fb5;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #16181c; --panel: #1f2228; --ink: #e6e7ea; --muted: #9aa0a8; --line: #454a52; }
+    :root { --bg: #16181c; --panel: #1f2228; --ink: #e6e7ea; --muted: #9aa0a8; --line: #454a52; --soft: #2a2e35; }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.6 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-         background: var(--bg); color: var(--ink); display: grid; grid-template-columns: minmax(320px, 1fr) 420px; height: 100vh; }
-  header { grid-column: 1 / -1; padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; }
+         background: var(--bg); color: var(--ink); display: grid;
+         grid-template-columns: minmax(320px, 1fr) minmax(360px, 460px); grid-template-rows: auto auto 1fr; height: 100vh; }
+  header { grid-column: 1 / -1; padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
   header h1 { font-size: 17px; margin: 0; }
   header .meta { color: var(--muted); font-size: 13px; }
-  body { grid-template-rows: auto 1fr; }
+  header .live { margin-left: auto; font-size: 13px; color: var(--muted); }
+  header .live::before { content: "●"; margin-right: 6px; color: var(--done); }
+  header .live.off::before { color: var(--bad); }
+  #banner { grid-column: 1 / -1; display: none; padding: 8px 20px; background: #fdecec; color: var(--bad); font-size: 14px; border-bottom: 1px solid var(--line); }
+  #banner.show { display: block; }
   #map { overflow: auto; padding: 24px; }
   #panel { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 20px 24px; }
-  .node rect { fill: var(--panel); stroke-width: 2; rx: 10; cursor: pointer; transition: filter .15s; }
+  .node rect { fill: var(--panel); stroke-width: 2; rx: 10; cursor: pointer; transition: filter .15s, opacity .3s; }
   .node:hover rect { filter: brightness(0.96); }
+  .node:focus { outline: none; }
+  .node:focus-visible rect { stroke-width: 4; }
   .node.done rect { stroke: var(--done); }
   .node.todo rect { stroke: var(--todo); stroke-dasharray: 5 4; }
   .node.current rect { stroke: var(--current); stroke-width: 3; animation: glow 1.6s ease-in-out infinite; }
   .node.selected rect { stroke-width: 4; }
   .node text { fill: var(--ink); font-size: 15px; pointer-events: none; }
   .node .sub { fill: var(--muted); font-size: 12px; }
-  .node.fog { opacity: .55; }
-  @keyframes glow { 0%,100% { filter: drop-shadow(0 0 0 var(--current)); } 50% { filter: drop-shadow(0 0 8px var(--current)); } }
+  .node.fog { opacity: .45; }
+  .node.fog rect { stroke-dasharray: 2 3; }
+  @keyframes glow { 0%,100% { filter: drop-shadow(0 0 0 var(--current)); } 50% { filter: drop-shadow(0 0 9px var(--current)); } }
   @media (prefers-reduced-motion: reduce) { .node.current rect { animation: none; } }
   .edge { stroke: var(--line); stroke-width: 2; fill: none; }
   .edge-label { fill: var(--muted); font-size: 12px; }
-  #panel h2 { margin: 0 0 4px; font-size: 18px; }
-  #panel h3 { font-size: 13px; color: var(--muted); margin: 18px 0 4px; font-weight: 600; }
-  #panel p { margin: 0; white-space: pre-wrap; }
+  #panel > h2 { margin: 0 0 6px; font-size: 19px; }
+  .sec { font-size: 13px; color: var(--muted); margin: 18px 0 4px; font-weight: 600; }
   .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
   .badge.done { color: var(--done); } .badge.current { color: var(--current); } .badge.todo { color: var(--todo); }
-  code { font: 13px ui-monospace, Menlo, monospace; }
-  ul.ev { padding-left: 18px; margin: 0; }
-  .empty { color: var(--muted); }
+  .badge.bad { color: var(--bad); } .badge.muted { color: var(--muted); }
+  code { font: 13px ui-monospace, Menlo, monospace; background: var(--soft); padding: 1px 4px; border-radius: 4px; }
+  pre { background: var(--soft); padding: 10px 12px; border-radius: 8px; overflow: auto; }
+  pre code { background: none; padding: 0; }
+  ul { padding-left: 20px; margin: 4px 0; }
+  .page { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; }
+  .page h1 { display: none; }
+  .page h2 { font-size: 15px; margin: 18px 0 4px; }
+  .page h3 { font-size: 14px; margin: 14px 0 4px; }
+  .page p { margin: 6px 0; }
+  .page blockquote { margin: 6px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+  .empty, .note { color: var(--muted); }
+  .checks li.bad { color: var(--bad); }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:hover { filter: brightness(0.95); }
 </style>
 </head>
 <body>
-<header><h1 id="title"></h1><span class="meta" id="meta"></span></header>
+<header>
+  <h1 id="title">흐름도</h1>
+  <span class="meta" id="meta"></span>
+  <span class="live" id="live"></span>
+</header>
+<div id="banner"></div>
 <div id="map"></div>
-<aside id="panel"><p class="empty">노드를 누르면 설명이 나와요.</p></aside>
+<aside id="panel"><p class="empty">노드를 누르면 내용과 정리 페이지가 나와요.</p></aside>
 <script>
-const DATA = /*__FLOW_DATA__*/null;
-const { flow, profile } = DATA;
+const EMBEDDED = /*__FLOW_DATA__*/null;
+const LIVE = EMBEDDED === null;
 const STATUS_KO = { done: "완료", current: "작업 중", todo: "예정" };
 const NS = "http://www.w3.org/2000/svg";
+let S = null;            // 마지막 상태
+let selected = null;     // 선택한 노드 id
+let userPicked = false;  // 사용자가 직접 고른 적 있나
+if (location.hash.length > 1) { selected = decodeURIComponent(location.hash.slice(1)); userPicked = true; }  // 주소#노드id 로 바로 열기
 
-document.getElementById("title").textContent = flow.title || "흐름도";
-document.getElementById("meta").textContent =
-  `프로필: ${profile}` + (flow.updated ? ` · 갱신 ${flow.updated}` : "");
-
-// 층 나누기: 가장 긴 경로 기준 깊이 (세로로 길게)
-const byId = Object.fromEntries(flow.nodes.map(n => [n.id, n]));
-const edges = flow.edges || [];
-const depth = {};
-function depthOf(id, seen = new Set()) {
-  if (depth[id] !== undefined) return depth[id];
-  if (seen.has(id)) return 0; // 순환이면 끊기
-  seen.add(id);
-  const parents = edges.filter(e => e.to === id).map(e => e.from);
-  const d = parents.length ? Math.max(...parents.map(p => depthOf(p, seen) + 1)) : 0;
-  return (depth[id] = d);
+const $ = id => document.getElementById(id);
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  kids.flat().forEach(k => e.append(k));
+  return e;
 }
-flow.nodes.forEach(n => depthOf(n.id));
-const rows = [];
-flow.nodes.forEach(n => (rows[depth[n.id]] ||= []).push(n));
-
-const W = 220, H = 64, GX = 40, GY = 70, PAD = 20;
-const maxCols = Math.max(...rows.map(r => r.length));
-const width = PAD * 2 + maxCols * W + (maxCols - 1) * GX;
-const pos = {};
-rows.forEach((row, r) => {
-  const rowW = row.length * W + (row.length - 1) * GX;
-  const x0 = (width - rowW) / 2;
-  row.forEach((n, c) => (pos[n.id] = { x: x0 + c * (W + GX), y: PAD + r * (H + GY) }));
-});
-const height = PAD * 2 + rows.length * H + (rows.length - 1) * GY;
-
-const svg = document.createElementNS(NS, "svg");
-svg.setAttribute("width", width); svg.setAttribute("height", height);
-svg.innerHTML = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>`;
-
-function el(tag, attrs, text) {
+function svgEl(tag, attrs, text) {
   const e = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   if (text !== undefined) e.textContent = text;
   return e;
 }
 
-edges.forEach(e => {
-  const a = pos[e.from], b = pos[e.to];
-  if (!a || !b) return;
-  const x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y;
-  const my = (y1 + y2) / 2;
-  svg.appendChild(el("path", { class: "edge", d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, "marker-end": "url(#arrow)" }));
-  if (e.label) svg.appendChild(el("text", { class: "edge-label", x: (x1 + x2) / 2 + 8, y: my + 4 }, e.label));
-});
-
-const groupEls = {};
-flow.nodes.forEach(n => {
-  const p = pos[n.id];
-  const fog = n.status === "done" && !n.understood;
-  const g = el("g", { class: `node ${n.status}${fog ? " fog" : ""}`, transform: `translate(${p.x},${p.y})`, tabindex: 0, role: "button" });
-  g.appendChild(el("rect", { width: W, height: H }));
-  g.appendChild(el("text", { x: 14, y: 27 }, n.label));
-  g.appendChild(el("text", { class: "sub", x: 14, y: 48 }, `${STATUS_KO[n.status] || n.status}${n.group ? " · " + n.group : ""}${n.understood ? " · 이해함" : ""}`));
-  g.addEventListener("click", () => show(n.id));
-  g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); show(n.id); } });
-  groupEls[n.id] = g;
-  svg.appendChild(g);
-});
-document.getElementById("map").appendChild(svg);
-
-function section(parent, title, body) {
-  parent.appendChild(Object.assign(document.createElement("h3"), { textContent: title }));
-  if (typeof body === "string") parent.appendChild(Object.assign(document.createElement("p"), { textContent: body }));
-  else parent.appendChild(body);
+// ---- 아주 작은 마크다운 변환 (먼저 전부 이스케이프하고 몇 가지만 다시 살린다)
+function esc(s) { return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+}
+function md(src) {
+  const out = []; const lines = src.replace(/\r/g, "").split("\n");
+  let i = 0, para = [];
+  const flush = () => { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } };
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) {
+      flush(); const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`); i++; continue;
+    }
+    let m;
+    if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue; }
+    if (/^\s*[-*]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)) {
+      flush(); const ordered = /^\s*\d+\./.test(l); const items = [];
+      while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || /^\s*\d+\.\s+/.test(lines[i]))) {
+        items.push(`<li>${inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, ""))}</li>`); i++;
+      }
+      out.push(`<${ordered ? "ol" : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`); continue;
+    }
+    if (/^>\s?/.test(l)) { flush(); out.push(`<blockquote>${inline(l.replace(/^>\s?/, ""))}</blockquote>`); i++; continue; }
+    if (!l.trim()) { flush(); i++; continue; }
+    para.push(l.trim()); i++;
+  }
+  flush();
+  return out.join("");
 }
 
-function show(id) {
-  const n = byId[id];
-  Object.values(groupEls).forEach(g => g.classList.remove("selected"));
-  groupEls[id].classList.add("selected");
-  const panel = document.getElementById("panel");
-  panel.replaceChildren();
-  panel.appendChild(Object.assign(document.createElement("h2"), { textContent: n.label }));
-  const badge = Object.assign(document.createElement("span"), { className: `badge ${n.status}`, textContent: STATUS_KO[n.status] || n.status });
-  panel.appendChild(badge);
-  section(panel, "무엇을 했나", n.what || "—");
-  section(panel, "왜", n.why || "—");
-  const ex = (n.explanations || {})[profile];
-  section(panel, `내 프로필 맞춤 설명 (${profile})`, ex ? ex.text : "아직 없음 — 에이전트에게 \"" + n.label + " 설명해줘\"라고 하면 만들어져요.");
-  const ul = document.createElement("ul"); ul.className = "ev";
-  (n.evidence || []).forEach(ev => {
-    const li = document.createElement("li");
-    li.appendChild(Object.assign(document.createElement("code"), { textContent: `${ev.file}${ev.lines ? ":" + ev.lines : ""}` }));
-    if (ev.note) li.appendChild(document.createTextNode(" — " + ev.note));
-    ul.appendChild(li);
+// ---- 흐름도 그리기 (가장 긴 경로 기준으로 층을 나눠 세로로)
+function drawMap() {
+  const map = $("map");
+  map.replaceChildren();
+  const flow = S.flow;
+  if (!flow) { map.append(h("p", { className: "empty", textContent: "흐름도가 아직 없어요. 개발 세션이 .flow-tutor/flow.json을 만들면 나타나요." })); return; }
+  const edges = flow.edges || [];
+  const depth = {};
+  const depthOf = (id, seen = new Set()) => {
+    if (depth[id] !== undefined) return depth[id];
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const ps = edges.filter(e => e.to === id).map(e => e.from);
+    return (depth[id] = ps.length ? Math.max(...ps.map(p => depthOf(p, seen) + 1)) : 0);
+  };
+  flow.nodes.forEach(n => depthOf(n.id));
+  const rows = [];
+  flow.nodes.forEach(n => (rows[depth[n.id]] ||= []).push(n));
+  const W = 230, H = 66, GX = 40, GY = 70, PAD = 20;
+  const maxCols = Math.max(...rows.map(r => r.length));
+  const width = Math.max(PAD * 2 + maxCols * W + (maxCols - 1) * GX, 300);
+  const height = PAD * 2 + rows.length * H + (rows.length - 1) * GY;
+  const pos = {};
+  rows.forEach((row, r) => {
+    const rowW = row.length * W + (row.length - 1) * GX, x0 = (width - rowW) / 2;
+    row.forEach((n, c) => (pos[n.id] = { x: x0 + c * (W + GX), y: PAD + r * (H + GY) }));
   });
-  section(panel, "근거 코드", (n.evidence || []).length ? ul : "확인하지 않음");
+  const svg = svgEl("svg", { width, height, role: "img", "aria-label": "흐름도" });
+  const defs = svgEl("defs", {});
+  const marker = svgEl("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+  marker.append(svgEl("path", { d: "M0,0 L10,5 L0,10 z", fill: "var(--line)" }));
+  defs.append(marker); svg.append(defs);
+  edges.forEach(e => {
+    const a = pos[e.from], b = pos[e.to];
+    if (!a || !b) return;
+    const x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y, my = (y1 + y2) / 2;
+    svg.append(svgEl("path", { class: "edge", d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, "marker-end": "url(#arrow)" }));
+    if (e.label) svg.append(svgEl("text", { class: "edge-label", x: (x1 + x2) / 2 + 8, y: my + 4 }, e.label));
+  });
+  flow.nodes.forEach(n => {
+    const p = pos[n.id];
+    const understood = !!S.understood[n.id];
+    const fog = n.status === "done" && !understood;
+    const g = svgEl("g", { class: `node ${n.status}${fog ? " fog" : ""}${n.id === selected ? " selected" : ""}`,
+                           transform: `translate(${p.x},${p.y})`, tabindex: 0, role: "button", "aria-label": n.label });
+    g.append(svgEl("rect", { width: W, height: H }));
+    g.append(svgEl("text", { x: 14, y: 28 }, n.label));
+    g.append(svgEl("text", { class: "sub", x: 14, y: 50 }, subLine(n, understood)));
+    g.addEventListener("click", () => pick(n.id));
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(n.id); } });
+    svg.append(g);
+  });
+  map.append(svg);
 }
 
-if (flow.current && byId[flow.current]) show(flow.current);
+function pageState(id) {
+  const p = S.pages[id] || {};
+  if (p.job && p.job.status === "running") return "정리 중…";
+  if (p.job && p.job.status === "queued") return "정리 대기";
+  if (p.job && p.job.status === "failed") return "정리 실패";
+  if (p.md) return p.stale ? "정리 (옛 내용)" : "정리됨";
+  return "";
+}
+function subLine(n, understood) {
+  const parts = [STATUS_KO[n.status] || n.status];
+  if (n.group) parts.push(n.group);
+  const ps = pageState(n.id); if (ps) parts.push(ps);
+  if (understood) parts.push("이해함");
+  return parts.join(" · ");
+}
+
+function pick(id) { selected = id; userPicked = true; history.replaceState(null, "", "#" + encodeURIComponent(id)); drawMap(); drawPanel(); }
+
+// ---- 오른쪽 패널
+function drawPanel() {
+  const panel = $("panel");
+  const n = S.flow && S.flow.nodes.find(x => x.id === selected);
+  if (!n) { panel.replaceChildren(h("p", { className: "empty", textContent: "노드를 누르면 내용과 정리 페이지가 나와요." })); return; }
+  const kids = [h("h2", { textContent: n.label })];
+  const badges = h("div", {}, h("span", { className: `badge ${n.status}`, textContent: STATUS_KO[n.status] || n.status }));
+  if (S.understood[n.id]) badges.append(h("span", { className: "badge done", textContent: "이해함" }));
+  kids.push(badges);
+  kids.push(h("div", { className: "sec", textContent: "무엇을 했나" }), h("div", { textContent: n.what || "—" }));
+  kids.push(h("div", { className: "sec", textContent: "왜" }), h("div", { textContent: n.why || "—" }));
+
+  const p = S.pages[n.id] || {};
+  if (n.status === "done") {
+    if (p.job && p.job.status === "failed") kids.push(h("p", { className: "note" }, h("span", { className: "badge bad", textContent: "정리 실패" }), p.job.error || ""));
+    else if (p.job) kids.push(h("p", { className: "note", textContent: p.job.status === "running" ? "정리 세션이 페이지를 쓰는 중이에요…" : "정리 차례를 기다리는 중이에요." }));
+    if (p.md) {
+      if (p.stale) kids.push(h("p", { className: "note" }, h("span", { className: "badge muted", textContent: "옛 내용" }), "노드 내용이 바뀌어 다시 정리할 예정이에요."));
+      const page = h("div", { className: "page" }); page.innerHTML = md(p.md);
+      kids.push(h("div", { className: "sec", textContent: `정리 페이지 (프로필: ${S.profile})` }), page);
+      if (p.checks) {
+        const ok = p.checks.filter(c => c.ok).length;
+        kids.push(h("div", { className: "sec", textContent: `근거 코드 검사 ${ok}/${p.checks.length}` }),
+          h("ul", { className: "checks" }, p.checks.map(c => h("li", { className: c.ok ? "" : "bad" },
+            (c.ok ? "✓ " : "✗ "), h("code", { textContent: c.ref }), c.reason ? ` — ${c.reason}` : ""))));
+      }
+    } else if (!p.job) {
+      kids.push(h("p", { className: "note", textContent: LIVE ? "정리 페이지가 아직 없어요." : "정리 페이지가 아직 없어요. (감시 프로그램을 켜면 자동으로 만들어져요)" }));
+    }
+    if (LIVE) {
+      const on = !!S.understood[n.id];
+      const btn = h("button", { className: on ? "" : "primary", textContent: on ? "다시 안개로 (이해 취소)" : "이해했어요" });
+      btn.addEventListener("click", () => setUnderstood(n.id, !on));
+      kids.push(h("div", { className: "row" }, btn));
+    }
+  } else {
+    const ev = n.evidence || [];
+    if (ev.length) kids.push(h("div", { className: "sec", textContent: "근거 코드" }),
+      h("ul", {}, ev.map(e => h("li", {}, h("code", { textContent: e.file + (e.lines ? ":" + e.lines : "") }), e.note ? ` — ${e.note}` : ""))));
+    kids.push(h("p", { className: "note", textContent: n.status === "current" ? "개발 세션이 지금 작업 중이에요. 끝나면 정리 페이지가 자동으로 만들어져요." : "아직 시작 전이에요." }));
+  }
+  panel.replaceChildren(...kids);
+}
+
+async function setUnderstood(id, value) {
+  await fetch("/api/understood", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, value }) });
+  poll(true);
+}
+
+function render() {
+  const flow = S.flow;
+  $("title").textContent = (flow && flow.title) || "흐름도";
+  $("meta").textContent = `프로필: ${S.profile}` + (flow && flow.updated ? ` · 갱신 ${flow.updated}` : "");
+  const banner = $("banner");
+  banner.textContent = S.flow_error ? `흐름도 오류: ${S.flow_error}` : "";
+  banner.classList.toggle("show", !!S.flow_error);
+  if (flow && (!userPicked || !flow.nodes.some(n => n.id === selected))) {
+    selected = flow.current || (flow.nodes.find(n => n.status === "current") || {}).id || selected;
+    if (!flow.nodes.some(n => n.id === selected)) selected = null;
+  }
+  drawMap(); drawPanel();
+}
+
+let lastVersion = -1;
+async function poll(force = false) {
+  const live = $("live");
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    const data = await r.json();
+    live.textContent = "실시간"; live.classList.remove("off");
+    if (force || data.version !== lastVersion) { lastVersion = data.version; S = data; render(); }
+  } catch {
+    live.textContent = "감시 프로그램과 연결 끊김"; live.classList.add("off");
+  }
+}
+
+if (LIVE) { poll(); setInterval(poll, 1000); }
+else { S = EMBEDDED; $("live").textContent = "정지 화면"; $("live").classList.add("off"); render(); }
 </script>
 </body>
 </html>
