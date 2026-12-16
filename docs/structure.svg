@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="1040" viewBox="0 0 700 1040" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="#555"/></marker></defs>
+<rect width="700" height="1040" fill="#fff"/>
+<text x="350" y="40" text-anchor="middle" font-size="22" font-weight="700" fill="#1f2328">flow-tutor 1차 구조</text>
+<!-- user -->
+<rect x="225" y="65" width="250" height="56" rx="10" fill="#f3f4f6" stroke="#6b7280" stroke-width="2"/>
+<text x="350" y="99" text-anchor="middle" font-size="17" fill="#1f2328">👤 사용자</text>
+<path d="M350,121 L350,163" stroke="#555" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="362" y="148" font-size="15" fill="#555">직접 대화 · 개발 지시</text>
+<!-- dev -->
+<rect x="150" y="167" width="400" height="76" rx="10" fill="#e8f1fb" stroke="#2f6fb5" stroke-width="2"/>
+<text x="350" y="198" text-anchor="middle" font-size="18" font-weight="700" fill="#1f2328">① 개발 세션 (AI)</text>
+<text x="350" y="224" text-anchor="middle" font-size="15" fill="#374151">Claude Code 또는 Codex · 개발만 한다</text>
+<path d="M350,243 L350,285" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="362" y="270" font-size="15" fill="#555">"이 노드 작업 중 / 완료" 기록</text>
+<!-- status file -->
+<rect x="175" y="289" width="350" height="60" rx="6" fill="#fff" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="350" y="316" text-anchor="middle" font-size="16" fill="#1f2328">📄 .flow-tutor/flow.json</text>
+<text x="350" y="338" text-anchor="middle" font-size="15" fill="#6b7280">기획 흐름도 + 진행 상태</text>
+<path d="M350,349 L350,391" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="362" y="376" font-size="15" fill="#555">바뀌면 알아챔</text>
+<!-- watcher -->
+<rect x="100" y="395" width="500" height="120" rx="10" fill="#fdf3e4" stroke="#d97706" stroke-width="2"/>
+<text x="350" y="427" text-anchor="middle" font-size="18" font-weight="700" fill="#1f2328">② 감시 프로그램 (Python, AI 아님)</text>
+<text x="350" y="455" text-anchor="middle" font-size="15" fill="#374151">· 노드 완료 → 정리 세션 실행</text>
+<text x="350" y="478" text-anchor="middle" font-size="15" fill="#374151">· 정리 페이지 생기면 노드에 연결 + 근거 코드 줄 검사</text>
+<text x="350" y="501" text-anchor="middle" font-size="15" fill="#374151">· 흐름도 화면 실시간 갱신</text>
+<!-- branches -->
+<path d="M230,515 L230,580" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="120" y="553" font-size="15" fill="#555">노드 완료 시 실행</text>
+<path d="M560,515 L560,836" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="572" y="660" font-size="15" fill="#555">실시간 갱신</text>
+<!-- learn -->
+<rect x="60" y="584" width="340" height="96" rx="10" fill="#eaf6ee" stroke="#2f855a" stroke-width="2"/>
+<text x="230" y="615" text-anchor="middle" font-size="18" font-weight="700" fill="#1f2328">③ 정리 세션 (AI)</text>
+<text x="230" y="641" text-anchor="middle" font-size="15" fill="#374151">claude -p / codex exec 로 실행</text>
+<text x="230" y="664" text-anchor="middle" font-size="15" fill="#374151">코드를 읽고 프로필 맞춤 정리</text>
+<path d="M230,680 L230,722" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<!-- pages -->
+<rect x="70" y="726" width="320" height="60" rx="6" fill="#fff" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="230" y="753" text-anchor="middle" font-size="16" fill="#1f2328">📄 .flow-tutor/pages/노드.md</text>
+<text x="230" y="775" text-anchor="middle" font-size="15" fill="#6b7280">+ 📄 profile.md 참고</text>
+<path d="M230,786 L230,836" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<text x="242" y="818" font-size="15" fill="#555">노드에 자동 연결</text>
+<!-- viewer -->
+<rect x="100" y="840" width="500" height="120" rx="10" fill="#f5f0fb" stroke="#7c3aed" stroke-width="2"/>
+<text x="350" y="872" text-anchor="middle" font-size="18" font-weight="700" fill="#1f2328">🗺️ 흐름도 화면 (브라우저)</text>
+<text x="350" y="900" text-anchor="middle" font-size="15" fill="#374151">지금 작업 중인 노드가 빛남</text>
+<text x="350" y="923" text-anchor="middle" font-size="15" fill="#374151">끝났지만 아직 이해 안 한 노드는 안개(흐림)</text>
+<text x="350" y="946" text-anchor="middle" font-size="15" fill="#374151">노드 누르면 정리 페이지</text>
+<text x="350" y="1005" text-anchor="middle" font-size="15" fill="#6b7280">2차: 감시 프로그램과 정리 세션 사이에 AI 지휘 세션을 끼움</text>
+</svg>
