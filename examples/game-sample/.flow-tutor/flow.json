@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "예시 — 레이싱 게임 한 판의 흐름",
+  "updated": "2026-12-16T12:00:00+09:00",
+  "current": "netsync",
+  "nodes": [
+    {"id": "input", "label": "입력 처리", "group": "client", "status": "done",
+     "what": "눌린 키 집합을 가속(throttle)·조향(steer) 값 하나로 합친다",
+     "why": "키보드·터치 등 입력 방식이 달라도 게임 루프는 Controls 하나만 보게 하려고",
+     "evidence": [{"file": "src/input_handler.py", "lines": "19-28", "note": "read_controls"}]},
+    {"id": "loop", "label": "게임 루프", "group": "client", "status": "done",
+     "what": "화면 프레임과 상관없이 물리를 1/60초 고정 틱으로 진행한다",
+     "why": "프레임이 들쭉날쭉해도 물리 결과가 같아야 멀티플레이 동기화가 쉬워서",
+     "evidence": [{"file": "src/game_loop.py", "lines": "12-26", "note": "run: 누적 시간으로 고정 틱 따라잡기"}]},
+    {"id": "physics", "label": "물리·충돌", "group": "client", "status": "done",
+     "what": "차와 바리케이드가 겹치면 밀어내고, 들어오던 방향 속도를 반사한다",
+     "why": "부딪힌 뒤 튕기는 방향이 일정해야 해서 법선 기준으로 계산",
+     "evidence": [{"file": "src/physics.py", "lines": "22-36", "note": "resolve_collision"},
+                  {"file": "src/physics.py", "lines": "39-44", "note": "integrate"}]},
+    {"id": "netsync", "label": "네트워크 동기화", "group": "client", "status": "current",
+     "what": "", "why": "", "evidence": []},
+    {"id": "server", "label": "게임 서버", "group": "server", "status": "todo",
+     "what": "", "why": "", "evidence": []},
+    {"id": "rankdb", "label": "랭킹 DB", "group": "db", "status": "todo",
+     "what": "", "why": "", "evidence": []}
+  ],
+  "edges": [
+    {"from": "input", "to": "loop", "label": "Controls"},
+    {"from": "loop", "to": "physics", "label": "고정 틱"},
+    {"from": "physics", "to": "netsync", "label": "매 틱 위치"},
+    {"from": "netsync", "to": "server", "label": "WebSocket"},
+    {"from": "server", "to": "rankdb", "label": "기록 저장"}
+  ]
+}
