@@ -64,7 +64,7 @@ git clone https://github.com/growingondev/flow-tutor.git && cd flow-tutor
 ## 사용
 
 1. 작업할 프로젝트에서 개발 세션(Claude Code 또는 Codex)에게 **"flow tutor 학습 모드 켜 줘"**
-   → 학습 프로필 질문 3~5개 → 기획 문서·코드를 보고 A·B·C 중 하나로 흐름도 초안 → 확인 → `.flow-tutor/flow.json` 작성
+   → **상태 폴더 위치 질문**(흐름도·정리 페이지·화면 파일이 모이는 곳: 프로젝트 안 `.flow-tutor/` 또는 밖의 폴더) → 학습 프로필 질문 3~5개 → 기획 문서·코드를 보고 A·B·C 중 하나로 흐름도 초안 → 확인 → `flow.json` 작성
 2. **다른 터미널**에서 감시 프로그램을 켠다 (브라우저에 흐름도 화면이 열린다)
    ```bash
    python3 ~/.claude/skills/flow-tutor/scripts/flow_tutor.py watch --agent claude
