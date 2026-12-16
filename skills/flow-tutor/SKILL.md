@@ -1,6 +1,6 @@
 ---
 name: flow-tutor
-description: 개발 기획 흐름도를 바탕으로, AI가 개발하는 동안 지금 작업 중인 단계를 흐름도에 실시간으로 표시하고 끝난 단계는 사용자 학습 프로필에 맞춘 정리 페이지로 남긴다. 사용자가 "flow tutor", "흐름도 학습 모드", "흐름도에 표시하면서 개발해", "학습 모드 켜 줘"라고 하거나, 개발하면서 배우고 싶다고 할 때 쓴다. Use when the user wants to learn from the agent's coding work via a live feature-flow diagram and profile-tailored summaries.
+description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만들고, AI가 개발하는 동안 지금 작업 중인 단계를 실시간으로 표시하며, 끝난 단계는 사용자 학습 프로필에 맞춘 정리 페이지로 남긴다. 이미 완성된 프로젝트는 코드를 분석해 흐름도와 단계별 설명을 만든다. 사용자가 "flow tutor", "흐름도 학습 모드", "흐름도에 표시하면서 개발해", "학습 모드 켜 줘", "이 프로젝트 흐름도로 공부하고 싶어"라고 하거나, 개발하면서·코드를 읽으면서 배우고 싶다고 할 때 쓴다. Use when the user wants to learn from the agent's coding work or an existing codebase via a live feature-flow diagram and profile-tailored summaries.
 ---
 
 # flow-tutor — 흐름도 학습 도우미
@@ -14,16 +14,19 @@ description: 개발 기획 흐름도를 바탕으로, AI가 개발하는 동안 
 | 정리 세션 | 감시 프로그램이 `claude -p`·`codex exec`로 실행 (읽기 전용) | 없음 (출력만) |
 
 경로 표기: `<스킬>`은 이 `SKILL.md`가 있는 폴더다. `.flow-tutor/`는 작업 중인 프로젝트 루트에 둔다.
+프로젝트 안에 파일을 만들면 안 되는 저장소(회사 저장소 등)면, 모든 명령에 같은 `--state-dir <밖의 폴더>`를 붙이고 아래 `.flow-tutor/`를 그 폴더로 읽는다.
 
 ## 1. 처음 켤 때 (한 번)
 
 1. 준비: `python3 <스킬>/scripts/flow_tutor.py init`
    → `.flow-tutor/pages/`와 `.flow-tutor/profile.md`(양식)가 생긴다.
 2. **학습 프로필**: `profile.md`가 양식 그대로면 `references/profile-template.md`의 질문 3~5개만 사용자에게 묻고 채운다. 길게 인터뷰하지 않는다.
-3. **흐름도는 개발 기획에서 가져온다.** 사용자에게 기획 흐름도가 어디 있는지 묻고(문서·이미지·노션 등), 읽어서 `references/flow-schema.md` 형식으로 `.flow-tutor/flow.json`을 만든다.
-   - 노드는 파일이 아니라 **기능 단계**다. 모든 노드는 `todo`로 시작한다.
-   - 기획 흐름도의 단위가 너무 크면 쪼갤 안을 보여 주고 **사용자 확인 후** 쪼갠다.
-   - 다 만들면 노드 목록을 보여 주고 맞는지 한 번 확인받는다.
+3. **흐름도 만들기**: `references/analyze.md`를 따른다. 기획 문서와 코드가 있는지 보고 셋 중 하나로 만든다.
+   - **A. 기획에서** (기획 문서만 있음) — 모든 노드 `todo`
+   - **B. 기획 + 코드 대조** (둘 다 있음) — 기획으로 노드를 만들고, 코드에 이미 있는 노드는 `done`
+   - **C. 코드 분석** (코드만 있음, 이미 완성된 프로젝트) — 코드로 노드를 만들고 모두 `done`
+   - 노드는 파일이 아니라 **기능 단계**다. 형식은 `references/flow-schema.md`.
+   - 쓰기 전에 노드 목록을 보여 주고 **확인받는다.** `done` 노드는 정리 세션이 한 번씩 돌아 비용이 든다.
 4. 형식 검사: `python3 <스킬>/scripts/flow_tutor.py check`
 5. 사용자에게 **다른 터미널**에서 감시 프로그램을 켜 달라고 안내한다 (개발 세션이 직접 띄우지 않는다):
    ```bash
@@ -57,6 +60,7 @@ description: 개발 기획 흐름도를 바탕으로, AI가 개발하는 동안 
 - 근거 없는 내용은 쓰지 않는다. 확인하지 못한 것은 "확인하지 않음"이라고 쓴다.
 
 ## 참고 파일
+- `references/analyze.md` — 흐름도 만들기 (기획 문서 · 코드 분석)
 - `references/flow-schema.md` — `flow.json` 형식
 - `references/profile-template.md` — 학습 프로필 양식과 처음 물어볼 질문
 - `references/summarizer.md` — 정리 세션 규칙 (감시 프로그램이 정리 세션에 넘긴다)

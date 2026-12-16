@@ -19,6 +19,9 @@
   python3 flow_tutor.py watch [--root 프로젝트] [--agent claude|codex] [--model 모델]
                               [--agent-cmd "명령"] [--port 8765] [--once] [--no-open]
   python3 flow_tutor.py render [--root 프로젝트] [--out 파일]
+
+  모든 명령에 --state-dir <폴더>를 주면 .flow-tutor 대신 그 폴더를 상태 폴더로 쓴다
+  (프로젝트 저장소에 아무 파일도 만들면 안 될 때).
 """
 from __future__ import annotations
 
@@ -166,9 +169,10 @@ def check_evidence(root: Path, page_md: str) -> list[dict]:
 # ---------------------------------------------------------------- 저장소
 
 class Store:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, state_dir: str | None = None):
         self.root = root.resolve()
-        self.dir = self.root / ".flow-tutor"
+        # 상태 폴더는 기본적으로 프로젝트 안. 손대면 안 되는 저장소면 --state-dir로 밖에 둔다
+        self.dir = Path(state_dir).resolve() if state_dir else self.root / ".flow-tutor"
         self.flow_path = self.dir / "flow.json"
         self.state_path = self.dir / "state.json"
         self.profile_path = self.dir / "profile.md"
@@ -463,7 +467,7 @@ def make_handler(store: Store):
 # ---------------------------------------------------------------- 명령
 
 def cmd_init(args) -> int:
-    store = Store(Path(args.root))
+    store = Store(Path(args.root), args.state_dir)
     store.pages_dir.mkdir(parents=True, exist_ok=True)
     made = []
     if not store.profile_path.exists():
@@ -476,7 +480,7 @@ def cmd_init(args) -> int:
 
 
 def cmd_check(args) -> int:
-    store = Store(Path(args.root))
+    store = Store(Path(args.root), args.state_dir)
     store.reload_flow()
     if store.flow_error:
         print("flow.json 형식 오류:", file=sys.stderr)
@@ -489,7 +493,7 @@ def cmd_check(args) -> int:
 
 
 def cmd_render(args) -> int:
-    store = Store(Path(args.root))
+    store = Store(Path(args.root), args.state_dir)
     store.reload_flow()
     if not store.flow:
         print(store.flow_error, file=sys.stderr)
@@ -503,7 +507,7 @@ def cmd_render(args) -> int:
 
 
 def cmd_watch(args) -> int:
-    store = Store(Path(args.root))
+    store = Store(Path(args.root), args.state_dir)
     if not args.agent_cmd and not shutil.which(AGENT_CMDS[args.agent][0]):
         print(f"'{AGENT_CMDS[args.agent][0]}' 명령을 찾지 못함. 설치하거나 --agent / --agent-cmd를 바꿔 주세요.", file=sys.stderr)
         return 1
@@ -564,6 +568,7 @@ def main() -> int:
 
     def common(p):
         p.add_argument("--root", default=".", help="작업 중인 프로젝트 루트 (기본: 현재 폴더)")
+        p.add_argument("--state-dir", help="상태 폴더 위치 (기본: <root>/.flow-tutor). 프로젝트에 파일을 만들면 안 될 때 밖으로")
 
     p = sub.add_parser("init", help=".flow-tutor/ 와 학습 프로필 양식 만들기")
     common(p)
