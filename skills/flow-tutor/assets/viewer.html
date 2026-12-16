@@ -41,7 +41,14 @@
   @keyframes glow { 0%,100% { filter: drop-shadow(0 0 0 var(--current)); } 50% { filter: drop-shadow(0 0 9px var(--current)); } }
   @media (prefers-reduced-motion: reduce) { .node.current rect { animation: none; } }
   .edge { stroke: var(--line); stroke-width: 2; fill: none; }
-  .edge-label { fill: var(--muted); font-size: 12px; }
+  .edge.back { stroke-dasharray: 6 5; }
+  .edge.hot { stroke: var(--accent); stroke-width: 2.5; }
+  .edge-tag rect { fill: var(--panel); stroke: var(--accent); stroke-width: 1; }
+  .edge-tag text { fill: var(--ink); font-size: 12px; }
+  .conn { list-style: none; padding-left: 0; }
+  .conn li { margin: 2px 0; }
+  .conn a { color: var(--accent); cursor: pointer; text-decoration: none; }
+  .conn .lbl { color: var(--muted); }
   #panel > h2 { margin: 0 0 6px; font-size: 19px; }
   .sec { font-size: 13px; color: var(--muted); margin: 18px 0 4px; font-weight: 600; }
   .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
@@ -118,13 +125,7 @@ function md(src) {
     }
     let m;
     if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { flush(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue; }
-    if (/^\s*[-*]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)) {
-      flush(); const ordered = /^\s*\d+\./.test(l); const items = [];
-      while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i]) || /^\s*\d+\.\s+/.test(lines[i]))) {
-        items.push(`<li>${inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, ""))}</li>`); i++;
-      }
-      out.push(`<${ordered ? "ol" : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`); continue;
-    }
+    if (LIST_RE.test(l)) { flush(); const [html, next] = listBlock(lines, i); out.push(html); i = next; continue; }
     if (/^>\s?/.test(l)) { flush(); out.push(`<blockquote>${inline(l.replace(/^>\s?/, ""))}</blockquote>`); i++; continue; }
     if (!l.trim()) { flush(); i++; continue; }
     para.push(l.trim()); i++;
@@ -132,60 +133,176 @@ function md(src) {
   flush();
   return out.join("");
 }
+// 목록: 들여쓰기 깊이대로 하위 목록을 만든다
+const LIST_RE = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
+function listBlock(lines, i) {
+  const items = [];
+  while (i < lines.length) {
+    const m = lines[i].match(LIST_RE);
+    if (m) { items.push({ ind: m[1].length, ord: /\d/.test(m[2]), text: m[3] }); i++; continue; }
+    if (items.length && /^\s{2,}\S/.test(lines[i])) { items[items.length - 1].text += " " + lines[i].trim(); i++; continue; }
+    break;
+  }
+  return [buildList(items, 0, items.length), i];
+}
+function buildList(items, a, b) {
+  const base = items[a].ind, tag = items[a].ord ? "ol" : "ul";
+  let html = `<${tag}>`, k = a;
+  while (k < b) {
+    let j = k + 1;
+    while (j < b && items[j].ind > base) j++;
+    html += `<li>${inline(items[k].text)}${j > k + 1 ? buildList(items, k + 1, j) : ""}</li>`;
+    k = j;
+  }
+  return html + `</${tag}>`;
+}
 
-// ---- 흐름도 그리기 (가장 긴 경로 기준으로 층을 나눠 세로로)
+// ---- 흐름도 배치 (층 나누기 → 건너뛰는 연결에 빈자리 → 선이 덜 겹치게 순서 정하기)
+const W = 230, H = 66, GX = 36, GY = 84, PAD = 24, DW = 14;
+function layout(flow) {
+  const ids = flow.nodes.map(n => n.id);
+  const idx = Object.fromEntries(ids.map((id, i) => [id, i]));
+  const edges = (flow.edges || []).filter(e => e.from in idx && e.to in idx && e.from !== e.to);
+  const out = Object.fromEntries(ids.map(id => [id, []]));
+  edges.forEach((e, k) => out[e.from].push(k));
+  // 되돌아가는 연결: 작성자가 적은 노드 순서에서 뒤 → 앞으로 가는 연결 중, 고리를 만드는 것만
+  const fwd = new Set(), back = new Set();
+  edges.forEach((e, k) => { if (idx[e.from] < idx[e.to]) fwd.add(k); });
+  const reaches = (a, b) => {  // 지금까지의 정방향 연결만으로 a에서 b로 갈 수 있나
+    const seen = new Set([a]), q = [a];
+    while (q.length) { const x = q.shift(); if (x === b) return true; for (const k of out[x]) if (fwd.has(k) && !seen.has(edges[k].to)) { seen.add(edges[k].to); q.push(edges[k].to); } }
+    return false;
+  };
+  edges.forEach((e, k) => { if (!fwd.has(k)) (reaches(e.to, e.from) ? back : fwd).add(k); });
+  // 층: 가장 긴 경로 (정방향 연결만, 위상 순서대로)
+  const indeg = Object.fromEntries(ids.map(id => [id, 0]));
+  fwd.forEach(k => indeg[edges[k].to]++);
+  const layer = Object.fromEntries(ids.map(id => [id, 0]));
+  const q = ids.filter(id => indeg[id] === 0);
+  while (q.length) {
+    const id = q.shift();
+    for (const k of out[id]) if (fwd.has(k)) { const t = edges[k].to; layer[t] = Math.max(layer[t], layer[id] + 1); if (--indeg[t] === 0) q.push(t); }
+  }
+  // 여러 층을 건너뛰는 연결은 층마다 빈자리(더미)를 둔다
+  const rows = [];
+  const put = (r, v) => (rows[r] ||= []).push(v);
+  ids.forEach(id => put(layer[id], { id, real: true }));
+  const chains = {}, up = {}, down = {};
+  edges.forEach((e, k) => {
+    if (back.has(k)) return;
+    const chain = [e.from];
+    for (let r = layer[e.from] + 1; r < layer[e.to]; r++) { const d = `~${k}~${r}`; put(r, { id: d, real: false }); chain.push(d); }
+    chain.push(e.to); chains[k] = chain;
+    for (let i = 0; i < chain.length - 1; i++) { (down[chain[i]] ||= []).push(chain[i + 1]); (up[chain[i + 1]] ||= []).push(chain[i]); }
+  });
+  // 순서: 노드 순서로 시작 → 위아래 이웃 평균 위치로 여러 번 정렬
+  const pi = {};
+  rows.forEach(r => { r.sort((a, b) => (a.real && b.real) ? idx[a.id] - idx[b.id] : (a.real ? -1 : b.real ? 1 : 0)); r.forEach((v, i) => (pi[v.id] = i)); });
+  for (let it = 0; it < 8; it++) {
+    const goDown = it % 2 === 0, nb = goDown ? up : down;
+    const order = [...rows.keys()]; if (!goDown) order.reverse();
+    for (const r of order.slice(1)) {
+      rows[r].forEach(v => { const ns = nb[v.id]; v.b = ns && ns.length ? ns.reduce((s, n) => s + pi[n], 0) / ns.length : pi[v.id]; });
+      rows[r].sort((a, b) => a.b - b.b);
+      rows[r].forEach((v, i) => (pi[v.id] = i));
+    }
+  }
+  // 좌표
+  const rowW = r => r.reduce((s, v) => s + (v.real ? W : DW), 0) + GX * (r.length - 1);
+  const maxW = Math.max(...rows.map(rowW));
+  const backW = back.size ? 40 + 16 * back.size : 0;
+  const P = {};
+  rows.forEach((r, ri) => {
+    let x = PAD + (maxW - rowW(r)) / 2;
+    const y = PAD + ri * (H + GY);
+    r.forEach(v => { const w = v.real ? W : DW; P[v.id] = { x, y, w }; x += w + GX; });
+  });
+  return { edges, back, chains, P, width: Math.max(maxW + PAD * 2 + backW, 320), height: PAD * 2 + rows.length * H + (rows.length - 1) * GY, maxW };
+}
+
 function drawMap() {
   const map = $("map");
   map.replaceChildren();
   const flow = S.flow;
   if (!flow) { map.append(h("p", { className: "empty", textContent: "흐름도가 아직 없어요. 개발 세션이 .flow-tutor/flow.json을 만들면 나타나요." })); return; }
-  const edges = flow.edges || [];
-  const depth = {};
-  const depthOf = (id, seen = new Set()) => {
-    if (depth[id] !== undefined) return depth[id];
-    if (seen.has(id)) return 0;
-    seen.add(id);
-    const ps = edges.filter(e => e.to === id).map(e => e.from);
-    return (depth[id] = ps.length ? Math.max(...ps.map(p => depthOf(p, seen) + 1)) : 0);
-  };
-  flow.nodes.forEach(n => depthOf(n.id));
-  const rows = [];
-  flow.nodes.forEach(n => (rows[depth[n.id]] ||= []).push(n));
-  const W = 230, H = 66, GX = 40, GY = 70, PAD = 20;
-  const maxCols = Math.max(...rows.map(r => r.length));
-  const width = Math.max(PAD * 2 + maxCols * W + (maxCols - 1) * GX, 300);
-  const height = PAD * 2 + rows.length * H + (rows.length - 1) * GY;
-  const pos = {};
-  rows.forEach((row, r) => {
-    const rowW = row.length * W + (row.length - 1) * GX, x0 = (width - rowW) / 2;
-    row.forEach((n, c) => (pos[n.id] = { x: x0 + c * (W + GX), y: PAD + r * (H + GY) }));
-  });
-  const svg = svgEl("svg", { width, height, role: "img", "aria-label": "흐름도" });
+  const L = layout(flow), P = L.P;
+  const svg = svgEl("svg", { width: L.width, height: L.height, role: "img", "aria-label": "흐름도" });
   const defs = svgEl("defs", {});
-  const marker = svgEl("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
-  marker.append(svgEl("path", { d: "M0,0 L10,5 L0,10 z", fill: "var(--line)" }));
-  defs.append(marker); svg.append(defs);
-  edges.forEach(e => {
-    const a = pos[e.from], b = pos[e.to];
-    if (!a || !b) return;
-    const x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y, my = (y1 + y2) / 2;
-    svg.append(svgEl("path", { class: "edge", d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, "marker-end": "url(#arrow)" }));
-    if (e.label) svg.append(svgEl("text", { class: "edge-label", x: (x1 + x2) / 2 + 8, y: my + 4 }, e.label));
+  for (const [id, color] of [["arrow", "var(--line)"], ["arrow-hot", "var(--accent)"]]) {
+    const mk = svgEl("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+    mk.append(svgEl("path", { d: "M0,0 L10,5 L0,10 z", fill: color })); defs.append(mk);
+  }
+  svg.append(defs);
+
+  // 한 노드에 여러 선이 붙으면 붙는 자리를 나눈다
+  const outs = {}, ins = {};
+  L.edges.forEach((e, k) => { if (L.back.has(k)) return; const c = L.chains[k]; (outs[e.from] ||= []).push([k, P[c[1]].x]); (ins[e.to] ||= []).push([k, P[c[c.length - 2]].x]); });
+  const port = (list, k, node) => { list.sort((a, b) => a[1] - b[1]); const i = list.findIndex(x => x[0] === k); return P[node].x + W * (i + 1) / (list.length + 1); };
+
+  const labels = [];
+  const edgeLayer = svgEl("g", {}), hotLayer = svgEl("g", {});
+  L.edges.forEach((e, k) => {
+    const hot = selected && (e.from === selected || e.to === selected);
+    let d, lx, ly;
+    if (L.back.has(k)) {
+      const a = P[e.from], b = P[e.to], bx = PAD + L.maxW + 28 + 16 * [...L.back].indexOf(k);
+      const y1 = a.y + H / 2, y2 = b.y + H / 2;
+      d = `M${a.x + W},${y1} C${bx},${y1} ${bx},${y2} ${b.x + W},${y2}`;
+      lx = bx - 4; ly = (y1 + y2) / 2;
+    } else {
+      const c = L.chains[k];
+      const pts = [[port(outs[e.from], k, e.from), P[e.from].y + H]];
+      c.slice(1, -1).forEach(dm => { const q = P[dm]; pts.push([q.x + DW / 2, q.y], [q.x + DW / 2, q.y + H]); });
+      pts.push([port(ins[e.to], k, e.to), P[e.to].y]);
+      d = `M${pts[0][0]},${pts[0][1]}`;
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+        d += i % 2 === 1 ? ` C${x0},${(y0 + y1) / 2} ${x1},${(y0 + y1) / 2} ${x1},${y1}` : ` L${x1},${y1}`;
+      }
+      lx = (pts[0][0] + pts[1][0]) / 2; ly = (pts[0][1] + pts[1][1]) / 2;
+    }
+    const path = svgEl("path", { class: `edge${L.back.has(k) ? " back" : ""}${hot ? " hot" : ""}`, d, "marker-end": `url(#${hot ? "arrow-hot" : "arrow"})` });
+    path.append(svgEl("title", {}, `${e.from} → ${e.to}${e.label ? " : " + e.label : ""}`));
+    (hot ? hotLayer : edgeLayer).append(path);
+    if (hot && e.label) labels.push([lx, ly, e.label]);
   });
+  svg.append(edgeLayer);
+
   flow.nodes.forEach(n => {
-    const p = pos[n.id];
+    const p = P[n.id];
     const understood = !!S.understood[n.id];
     const fog = n.status === "done" && !understood;
     const g = svgEl("g", { class: `node ${n.status}${fog ? " fog" : ""}${n.id === selected ? " selected" : ""}`,
                            transform: `translate(${p.x},${p.y})`, tabindex: 0, role: "button", "aria-label": n.label });
+    g.append(svgEl("title", {}, n.label));
     g.append(svgEl("rect", { width: W, height: H }));
-    g.append(svgEl("text", { x: 14, y: 28 }, n.label));
+    g.append(svgEl("text", { class: "label", x: 14, y: 28 }, n.label));
     g.append(svgEl("text", { class: "sub", x: 14, y: 50 }, subLine(n, understood)));
     g.addEventListener("click", () => pick(n.id));
     g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(n.id); } });
     svg.append(g);
   });
+  svg.append(hotLayer);  // 선택한 노드의 선은 노드 위에
+  const labelLayer = svgEl("g", {});
+  labels.forEach(([x, y, t]) => {
+    const g = svgEl("g", { class: "edge-tag" });
+    g.append(svgEl("rect", { rx: 4 }), svgEl("text", { x, y: y + 4, "text-anchor": "middle" }, t));
+    labelLayer.append(g);
+  });
+  svg.append(labelLayer);
   map.append(svg);
+
+  // 화면에 붙인 뒤에 글자 폭을 재서: 긴 이름은 줄이고, 이름표 뒤에 바탕을 깐다
+  svg.querySelectorAll("text.label, text.sub").forEach(t => {
+    const max = W - 28;
+    if (t.getComputedTextLength() <= max) return;
+    let s = t.textContent;
+    while (s.length > 1 && t.getComputedTextLength() > max) { s = s.slice(0, -1); t.textContent = s + "…"; }
+  });
+  labelLayer.querySelectorAll("g.edge-tag").forEach(g => {
+    const b = g.querySelector("text").getBBox();
+    Object.entries({ x: b.x - 6, y: b.y - 3, width: b.width + 12, height: b.height + 6 }).forEach(([k, v]) => g.querySelector("rect").setAttribute(k, v));
+  });
 }
 
 function pageState(id) {
@@ -217,6 +334,16 @@ function drawPanel() {
   kids.push(badges);
   kids.push(h("div", { className: "sec", textContent: "무엇을 했나" }), h("div", { textContent: n.what || "—" }));
   kids.push(h("div", { className: "sec", textContent: "왜" }), h("div", { textContent: n.why || "—" }));
+  const byId = Object.fromEntries(S.flow.nodes.map(x => [x.id, x]));
+  const conn = (dir) => (S.flow.edges || []).filter(e => (dir === "in" ? e.to : e.from) === n.id && byId[dir === "in" ? e.from : e.to]).map(e => {
+    const other = byId[dir === "in" ? e.from : e.to];
+    const a = h("a", { textContent: other.label, tabIndex: 0 });
+    a.addEventListener("click", () => pick(other.id));
+    a.addEventListener("keydown", ev => { if (ev.key === "Enter") pick(other.id); });
+    return h("li", {}, dir === "in" ? "← " : "→ ", a, e.label ? h("span", { className: "lbl", textContent: ` · ${e.label}` }) : "");
+  });
+  const ins = conn("in"), outs = conn("out");
+  if (ins.length || outs.length) kids.push(h("div", { className: "sec", textContent: "연결 (들어오는 것 · 나가는 것)" }), h("ul", { className: "conn" }, ins, outs));
 
   const p = S.pages[n.id] || {};
   if (n.status === "done") {
