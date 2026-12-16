@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flow-tutor</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1f2328; --muted: #6b7280; --line: #c9ccd1;
+    --done: #2f855a; --current: #d97706; --todo: #9ca3af;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16181c; --panel: #1f2228; --ink: #e6e7ea; --muted: #9aa0a8; --line: #454a52; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+         background: var(--bg); color: var(--ink); display: grid; grid-template-columns: minmax(320px, 1fr) 420px; height: 100vh; }
+  header { grid-column: 1 / -1; padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  body { grid-template-rows: auto 1fr; }
+  #map { overflow: auto; padding: 24px; }
+  #panel { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 20px 24px; }
+  .node rect { fill: var(--panel); stroke-width: 2; rx: 10; cursor: pointer; transition: filter .15s; }
+  .node:hover rect { filter: brightness(0.96); }
+  .node.done rect { stroke: var(--done); }
+  .node.todo rect { stroke: var(--todo); stroke-dasharray: 5 4; }
+  .node.current rect { stroke: var(--current); stroke-width: 3; animation: glow 1.6s ease-in-out infinite; }
+  .node.selected rect { stroke-width: 4; }
+  .node text { fill: var(--ink); font-size: 15px; pointer-events: none; }
+  .node .sub { fill: var(--muted); font-size: 12px; }
+  .node.fog { opacity: .55; }
+  @keyframes glow { 0%,100% { filter: drop-shadow(0 0 0 var(--current)); } 50% { filter: drop-shadow(0 0 8px var(--current)); } }
+  @media (prefers-reduced-motion: reduce) { .node.current rect { animation: none; } }
+  .edge { stroke: var(--line); stroke-width: 2; fill: none; }
+  .edge-label { fill: var(--muted); font-size: 12px; }
+  #panel h2 { margin: 0 0 4px; font-size: 18px; }
+  #panel h3 { font-size: 13px; color: var(--muted); margin: 18px 0 4px; font-weight: 600; }
+  #panel p { margin: 0; white-space: pre-wrap; }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
+  .badge.done { color: var(--done); } .badge.current { color: var(--current); } .badge.todo { color: var(--todo); }
+  code { font: 13px ui-monospace, Menlo, monospace; }
+  ul.ev { padding-left: 18px; margin: 0; }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><span class="meta" id="meta"></span></header>
+<div id="map"></div>
+<aside id="panel"><p class="empty">노드를 누르면 설명이 나와요.</p></aside>
+<script>
+const DATA = /*__FLOW_DATA__*/null;
+const { flow, profile } = DATA;
+const STATUS_KO = { done: "완료", current: "작업 중", todo: "예정" };
+const NS = "http://www.w3.org/2000/svg";
+
+document.getElementById("title").textContent = flow.title || "흐름도";
+document.getElementById("meta").textContent =
+  `프로필: ${profile}` + (flow.updated ? ` · 갱신 ${flow.updated}` : "");
+
+// 층 나누기: 가장 긴 경로 기준 깊이 (세로로 길게)
+const byId = Object.fromEntries(flow.nodes.map(n => [n.id, n]));
+const edges = flow.edges || [];
+const depth = {};
+function depthOf(id, seen = new Set()) {
+  if (depth[id] !== undefined) return depth[id];
+  if (seen.has(id)) return 0; // 순환이면 끊기
+  seen.add(id);
+  const parents = edges.filter(e => e.to === id).map(e => e.from);
+  const d = parents.length ? Math.max(...parents.map(p => depthOf(p, seen) + 1)) : 0;
+  return (depth[id] = d);
+}
+flow.nodes.forEach(n => depthOf(n.id));
+const rows = [];
+flow.nodes.forEach(n => (rows[depth[n.id]] ||= []).push(n));
+
+const W = 220, H = 64, GX = 40, GY = 70, PAD = 20;
+const maxCols = Math.max(...rows.map(r => r.length));
+const width = PAD * 2 + maxCols * W + (maxCols - 1) * GX;
+const pos = {};
+rows.forEach((row, r) => {
+  const rowW = row.length * W + (row.length - 1) * GX;
+  const x0 = (width - rowW) / 2;
+  row.forEach((n, c) => (pos[n.id] = { x: x0 + c * (W + GX), y: PAD + r * (H + GY) }));
+});
+const height = PAD * 2 + rows.length * H + (rows.length - 1) * GY;
+
+const svg = document.createElementNS(NS, "svg");
+svg.setAttribute("width", width); svg.setAttribute("height", height);
+svg.innerHTML = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--line)"/></marker></defs>`;
+
+function el(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+edges.forEach(e => {
+  const a = pos[e.from], b = pos[e.to];
+  if (!a || !b) return;
+  const x1 = a.x + W / 2, y1 = a.y + H, x2 = b.x + W / 2, y2 = b.y;
+  const my = (y1 + y2) / 2;
+  svg.appendChild(el("path", { class: "edge", d: `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`, "marker-end": "url(#arrow)" }));
+  if (e.label) svg.appendChild(el("text", { class: "edge-label", x: (x1 + x2) / 2 + 8, y: my + 4 }, e.label));
+});
+
+const groupEls = {};
+flow.nodes.forEach(n => {
+  const p = pos[n.id];
+  const fog = n.status === "done" && !n.understood;
+  const g = el("g", { class: `node ${n.status}${fog ? " fog" : ""}`, transform: `translate(${p.x},${p.y})`, tabindex: 0, role: "button" });
+  g.appendChild(el("rect", { width: W, height: H }));
+  g.appendChild(el("text", { x: 14, y: 27 }, n.label));
+  g.appendChild(el("text", { class: "sub", x: 14, y: 48 }, `${STATUS_KO[n.status] || n.status}${n.group ? " · " + n.group : ""}${n.understood ? " · 이해함" : ""}`));
+  g.addEventListener("click", () => show(n.id));
+  g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); show(n.id); } });
+  groupEls[n.id] = g;
+  svg.appendChild(g);
+});
+document.getElementById("map").appendChild(svg);
+
+function section(parent, title, body) {
+  parent.appendChild(Object.assign(document.createElement("h3"), { textContent: title }));
+  if (typeof body === "string") parent.appendChild(Object.assign(document.createElement("p"), { textContent: body }));
+  else parent.appendChild(body);
+}
+
+function show(id) {
+  const n = byId[id];
+  Object.values(groupEls).forEach(g => g.classList.remove("selected"));
+  groupEls[id].classList.add("selected");
+  const panel = document.getElementById("panel");
+  panel.replaceChildren();
+  panel.appendChild(Object.assign(document.createElement("h2"), { textContent: n.label }));
+  const badge = Object.assign(document.createElement("span"), { className: `badge ${n.status}`, textContent: STATUS_KO[n.status] || n.status });
+  panel.appendChild(badge);
+  section(panel, "무엇을 했나", n.what || "—");
+  section(panel, "왜", n.why || "—");
+  const ex = (n.explanations || {})[profile];
+  section(panel, `내 프로필 맞춤 설명 (${profile})`, ex ? ex.text : "아직 없음 — 에이전트에게 \"" + n.label + " 설명해줘\"라고 하면 만들어져요.");
+  const ul = document.createElement("ul"); ul.className = "ev";
+  (n.evidence || []).forEach(ev => {
+    const li = document.createElement("li");
+    li.appendChild(Object.assign(document.createElement("code"), { textContent: `${ev.file}${ev.lines ? ":" + ev.lines : ""}` }));
+    if (ev.note) li.appendChild(document.createTextNode(" — " + ev.note));
+    ul.appendChild(li);
+  });
+  section(panel, "근거 코드", (n.evidence || []).length ? ul : "확인하지 않음");
+}
+
+if (flow.current && byId[flow.current]) show(flow.current);
+</script>
+</body>
+</html>
