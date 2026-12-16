@@ -458,6 +458,26 @@ def build_prompt(store: Store, node: dict) -> str:
             for e in edges if e.get("from") == node["id"]]
     rules = SUMMARIZER_RULES.read_text(encoding="utf-8")
     profile = store.profile_text() or "(프로필 없음 — 기본값: 짧게, 비유 하나)"
+    area = next((a.get("name") for a in flow.get("areas") or [] if a.get("id") == node.get("area")), None)
+    # 이 노드가 맡거나 쓰는 표 (+ 그 표가 가리키는 표) 정의를 붙인다
+    tables = {t["name"]: (n["id"], t) for n in flow.get("nodes", []) for t in n.get("tables") or []}
+    want = [t["name"] for t in node.get("tables") or []] + [u["table"] for u in node.get("uses_tables") or []]
+    for name in list(want):
+        for c in (tables.get(name, (None, {}))[1].get("cols") or []):
+            ref = (c.get("ref") or "").split(".")[0] if isinstance(c, dict) else ""   # 칸은 문자열일 수도 있다
+            if ref and ref not in want:
+                want.append(ref)
+    table_txt = ""
+    if want:
+        mine = {t["name"] for t in node.get("tables") or []}
+        how = {u["table"]: u.get("how") for u in node.get("uses_tables") or []}
+        rows = []
+        for name in want:
+            owner, t = tables.get(name, (None, None))
+            role = "이 노드가 맡음" if name in mine else (f"이 노드가 {'씀' if how.get(name) == 'write' else '읽음'}" if name in how else "가리키는 표")
+            rows.append(f"- {name} ({role}, 맡은 노드: {labels.get(owner, owner) if owner else '없음'})"
+                        + (f"\n  ```json\n  {json.dumps(t.get('cols'), ensure_ascii=False)}\n  ```" if t else ""))
+        table_txt = "\n# 이 노드와 관련된 DB 표 (화면이 이것으로 ERD를 그린다)\n" + "\n".join(rows) + "\n"
     return f"""너는 flow-tutor의 **정리 세션**이다. 감시 프로그램이 자동으로 실행한 읽기 전용 작업이다.
 다른 지침 노트나 문서를 찾지 말고, 아래 규칙과 자료만으로 일한다. 파일을 고치거나 만들지 않는다.
 최종 출력은 정리 페이지 마크다운 **하나뿐**이어야 한다 (앞뒤 인사·설명 없이 `# `로 시작).
@@ -466,7 +486,7 @@ def build_prompt(store: Store, node: dict) -> str:
 {rules}
 
 # 흐름도 제목
-{flow.get('title', '')}
+{flow.get('title', '')}{f" (이 노드의 구역: {area})" if area else ""}
 
 # 정리할 노드
 ```json
@@ -475,7 +495,7 @@ def build_prompt(store: Store, node: dict) -> str:
 
 # 앞뒤 연결
 {chr(10).join(ins + outs) or '(연결 없음)'}
-
+{table_txt}
 # 학습 프로필
 {profile}
 """
@@ -1011,6 +1031,10 @@ def cmd_init(args) -> int:
 def cmd_check(args) -> int:
     store = Store(Path(args.root), resolve_state_dir(Path(args.root), args.state_dir)[0])
     store.reload_flow()
+    if store.flow_error == "flow.json 없음" or store.is_draft:
+        print(f"flow.json이 아직 없어요 (상태 폴더: {store.dir}). "
+              "`flow-tutor watch`를 켜서 시작 화면에서 흐름도를 만들어 주세요.", file=sys.stderr)
+        return 1
     if store.flow_error:
         print("flow.json 형식 오류:", file=sys.stderr)
         for e in store.flow_error.split("; "):
@@ -1018,6 +1042,7 @@ def cmd_check(args) -> int:
         return 1
     n = len(store.flow["nodes"])
     print(f"flow.json 정상 (노드 {n}개, current: {store.flow.get('current') or '없음'})")
+    print(f"상태 폴더: {store.dir}")
     return 0
 
 
