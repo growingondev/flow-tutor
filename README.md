@@ -9,7 +9,7 @@ AI가 개발하는 동안 **기획 흐름도** 위에 "지금 어디를 만들�
 - 지원: **Claude Code**, **Codex CLI** (Agent Skills `SKILL.md` 형식)
 - 필요한 것: Python 3 (표준 라이브러리만), 브라우저
 
-> ⚠️ **개발 중 (1차 구현 전)** — 지금 저장소에는 스킬 뼈대와 정적 흐름도 화면만 있다. 아래 [현재 상태](#현재-상태)를 볼 것.
+> ✅ **1차 구현 완료** — 감시 프로그램·정리 세션·실시간 화면이 Claude Code로 동작한다. ⚠️ Codex 쪽은 아직 실행해 보지 않았다. [현재 상태](#현재-상태) 참고.
 
 ## 언제 쓰나
 
@@ -43,8 +43,9 @@ AI가 개발하는 동안 **기획 흐름도** 위에 "지금 어디를 만들�
 |---|---|---|
 | `profile.md` | 학습 프로필 (깊게 / 간단히 / 이미 아는 것 / 설명 방식) | 처음 한 번 사용자와 함께 (질문 3~5개) |
 | `flow.json` | 기획 흐름도 + 진행 상태 | 개발 세션 |
-| `pages/<노드 id>.md` | 노드별 정리 페이지 | 정리 세션 |
-| `flow.html` | 흐름도 화면 | 감시 프로그램 |
+| `pages/<노드 id>.md` | 노드별 정리 페이지 | 감시 프로그램 (정리 세션의 출력을 받아 저장) |
+| `state.json` | 정리 상태 · 근거 검사 결과 · 이해 표시 | 감시 프로그램 |
+| `logs/<노드 id>.log` | 정리 세션 실행 기록 (문제 찾기용) | 감시 프로그램 |
 
 ## 설치
 
@@ -53,38 +54,67 @@ git clone https://github.com/growingondev/flow-tutor.git && cd flow-tutor
 ./install.sh   # ~/.claude/skills, ~/.codex/skills 에 심볼릭 링크
 ```
 
+## 사용
+
+1. 작업할 프로젝트에서 개발 세션(Claude Code 또는 Codex)에게 **"flow tutor 학습 모드 켜 줘"**
+   → 학습 프로필 질문 3~5개 → 기획 흐름도 위치를 물은 뒤 `.flow-tutor/flow.json` 작성 → 확인
+2. **다른 터미널**에서 감시 프로그램을 켠다 (브라우저에 흐름도 화면이 열린다)
+   ```bash
+   python3 ~/.claude/skills/flow-tutor/scripts/flow_tutor.py watch --agent claude
+   # 정리를 Codex로: --agent codex   /  모델 지정: --model sonnet   /  포트: --port 8765
+   ```
+3. 평소처럼 개발을 시킨다. 개발 세션이 노드를 시작·완료할 때마다 화면이 바뀌고,
+   끝난 노드는 정리 세션이 자동으로 정리 페이지를 만들어 노드에 붙인다.
+4. 화면에서 노드를 눌러 정리 페이지를 읽고, 이해했으면 **「이해했어요」** → 안개가 걷힌다.
+   `http://127.0.0.1:8765/#노드id` 로 특정 노드를 바로 열 수 있다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `flow_tutor.py init` | `.flow-tutor/`와 학습 프로필 양식 만들기 |
+| `flow_tutor.py check` | `flow.json` 형식 검사 |
+| `flow_tutor.py watch` | 감시 + 정리 세션 자동 실행 + 실시간 화면 (`--once`: 밀린 정리만 하고 끝) |
+| `flow_tutor.py render` | 지금 상태를 정지 화면 HTML 한 장으로 저장 |
+
+모든 명령은 `--root <프로젝트>`로 대상 폴더를 정할 수 있다 (기본: 현재 폴더).
+
+### 정리 세션은 읽기만 한다
+- Claude: `claude -p` — MCP 서버 끔, `Read`·`Grep`·`Glob`만 허용, `Edit`·`Write`·`Bash` 금지
+- Codex: `codex exec --sandbox read-only`
+- 정리 세션은 페이지를 **출력만** 하고, 파일 저장은 감시 프로그램이 한다. 다른 명령을 쓰려면 `--agent-cmd "명령"` (프롬프트는 표준 입력으로 전달)
+
+## 예시로 해 보기
+
+`examples/game-sample/`에 작은 레이싱 게임 코드와 흐름도(노드 6개 중 3개 완료)가 들어 있다.
+
+```bash
+python3 skills/flow-tutor/scripts/flow_tutor.py watch --root examples/game-sample --model sonnet
+```
+
 ## 저장소 구조
 
 ```
 skills/flow-tutor/
-├── SKILL.md                     # 에이전트 지시문 (Claude Code·Codex 공통)
+├── SKILL.md                     # 개발 세션 지시문 (Claude Code·Codex 공통)
 ├── references/
 │   ├── flow-schema.md           # flow.json 형식
 │   ├── profile-template.md      # 학습 프로필 양식 + 첫 질문
-│   └── explain-rules.md         # 정리 페이지 작성 규칙
-├── scripts/render_flow.py       # flow.json 형식 검사 → flow.html
-└── assets/viewer.html           # 흐름도 화면 템플릿
-examples/game-sample/flow.json   # 가짜 데이터 예시
+│   └── summarizer.md            # 정리 세션 규칙 (출력 형식 포함)
+├── scripts/flow_tutor.py        # 감시 프로그램 (init · check · watch · render)
+└── assets/viewer.html           # 흐름도 화면 (실시간 / 정지 화면 겸용)
+examples/game-sample/            # 예시 프로젝트 (src/ + .flow-tutor/flow.json · profile.md)
 docs/structure.svg               # 구조도
 install.sh                       # 스킬 설치 (링크)
-```
-
-예시 화면 만들기:
-
-```bash
-python3 skills/flow-tutor/scripts/render_flow.py examples/game-sample/flow.json
-open examples/game-sample/flow.html
 ```
 
 ## 현재 상태
 
 | 항목 | 상태 |
 |---|---|
-| 스킬 지시문 (`SKILL.md`)·형식·프로필 양식 | 초안 — 지금은 개발 세션 하나가 설명까지 `flow.json`에 쓰는 구조. 개발용/정리용 분리 예정 |
-| 흐름도 화면 | 정적 HTML (작업 중 노드 강조·안개·노드 클릭 패널). 실시간 갱신 전 |
-| 감시 프로그램 | 미작성 |
-| 정리 세션 (`pages/`) | 미작성 |
-| Claude Code·Codex 실제 설치·호출 시험 | 안 해 봄 |
+| 개발 세션 지시문 (`SKILL.md`) | 작성. 실제 개발 세션에서 스킬이 불려 나오는지는 아직 시험 안 함 |
+| 감시 프로그램 | 동작 확인 — 완료 감지 → 정리 실행 → 저장 → 근거 검사, 내용이 바뀐 노드만 다시 정리, 실패 기록 |
+| 정리 세션 (Claude) | `claude -p`로 예시 노드 3개 정리 확인 (근거 줄 전부 실제 존재) |
+| 정리 세션 (Codex) | 명령만 넣어 둠. **실행해 보지 않음** |
+| 실시간 화면 | 동작 확인 — 작업 중 노드 강조 · 안개 · 정리 상태 · 정리 페이지 · 근거 검사 · 이해 표시 |
 
 ## 범위
 
