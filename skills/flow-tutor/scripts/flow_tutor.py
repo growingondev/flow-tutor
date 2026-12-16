@@ -248,7 +248,10 @@ def check_evidence(root: Path, page_md: str) -> list[dict]:
     if not sec:
         return [{"ref": "(근거 절 없음)", "ok": False, "reason": "「## 근거」 절이 없음"}]
     results = []
-    for file, start, end in EVIDENCE_RE.findall(sec.group(1)):
+    # 근거 줄은 목록 항목 맨 앞의 `파일:줄`만 본다. 설명 속 `server:7600` 같은 주소:포트는 근거가 아니다
+    refs = [m.groups() for line in sec.group(1).splitlines()
+            if (m := re.match(r"\s*(?:[-*]|\d+\.)\s+" + EVIDENCE_RE.pattern, line))]
+    for file, start, end in refs:
         ref = f"{file}:{start}" + (f"-{end}" if end else "")
         path = (root / file).resolve()
         if root not in path.parents and path != root:
