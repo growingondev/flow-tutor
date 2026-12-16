@@ -34,7 +34,8 @@ description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만�
 5. 형식 검사: `python3 <스킬>/scripts/flow_tutor.py check`
 6. 사용자에게 **다른 터미널**에서 감시 프로그램을 켜 달라고 안내한다 (개발 세션이 직접 띄우지 않는다). 상태 폴더가 밖이면 `--state-dir`까지 붙인 명령을 그대로 복사해 쓸 수 있게 준다:
    ```bash
-   python3 <스킬>/scripts/flow_tutor.py watch --agent claude   # Codex로 정리하려면 --agent codex
+   flow-tutor watch --agent claude   # Codex로 정리하려면 --agent codex
+   # flow-tutor 명령이 없으면(install.sh 안 씀): python3 <스킬>/scripts/flow_tutor.py watch
    ```
    브라우저에 흐름도 화면이 열린다 (기본 http://127.0.0.1:8765/). 감시 프로그램 없이 볼 때는 `render`로 상태 폴더에 `flow.html`을 만든다.
 

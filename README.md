@@ -58,8 +58,10 @@ AI가 개발하는 동안 **기획 흐름도** 위에 "지금 어디를 만들�
 
 ```bash
 git clone https://github.com/growingondev/flow-tutor.git && cd flow-tutor
-./install.sh   # ~/.claude/skills, ~/.codex/skills 에 심볼릭 링크
+./install.sh   # ~/.claude/skills, ~/.codex/skills 에 심볼릭 링크 + 짧은 명령 ~/.local/bin/flow-tutor
 ```
+
+`~/.local/bin`이 PATH에 없으면 설치 끝에 넣을 줄을 알려 준다. 다른 위치에 두려면 `FLOW_TUTOR_BIN=<폴더> ./install.sh`.
 
 ## 사용
 
@@ -67,7 +69,8 @@ git clone https://github.com/growingondev/flow-tutor.git && cd flow-tutor
    → **상태 폴더 위치 질문**(흐름도·정리 페이지·화면 파일이 모이는 곳: 프로젝트 안 `.flow-tutor/` 또는 밖의 폴더) → 학습 프로필 질문 3~5개 → 기획 문서·코드를 보고 A·B·C 중 하나로 흐름도 초안 → 확인 → `flow.json` 작성
 2. **다른 터미널**에서 감시 프로그램을 켠다 (브라우저에 흐름도 화면이 열린다)
    ```bash
-   python3 ~/.claude/skills/flow-tutor/scripts/flow_tutor.py watch --agent claude
+   flow-tutor watch --agent claude
+   # 짧은 명령이 없을 때: python3 ~/.claude/skills/flow-tutor/scripts/flow_tutor.py watch
    # 정리를 Codex로: --agent codex   /  모델 지정: --model sonnet   /  포트: --port 8765
    ```
 3. 평소처럼 개발을 시킨다. 개발 세션이 노드를 시작·완료할 때마다 화면이 바뀌고,
@@ -77,17 +80,17 @@ git clone https://github.com/growingondev/flow-tutor.git && cd flow-tutor
 
 | 명령 | 하는 일 |
 |---|---|
-| `flow_tutor.py init` | `.flow-tutor/`와 학습 프로필 양식 만들기 |
-| `flow_tutor.py check` | `flow.json` 형식 검사 |
-| `flow_tutor.py watch` | 감시 + 정리 세션 자동 실행 + 실시간 화면 (`--once`: 밀린 정리만 하고 끝) |
-| `flow_tutor.py render` | 지금 상태를 정지 화면 HTML 한 장으로 저장 |
+| `flow-tutor init` | `.flow-tutor/`와 학습 프로필 양식 만들기 |
+| `flow-tutor check` | `flow.json` 형식 검사 |
+| `flow-tutor watch` | 감시 + 정리 세션 자동 실행 + 실시간 화면 (`--once`: 밀린 정리만 하고 끝) |
+| `flow-tutor render` | 지금 상태를 정지 화면 HTML 한 장으로 저장 |
 
 모든 명령은 `--root <프로젝트>`로 대상 폴더를 정할 수 있다 (기본: 현재 폴더).
 
 ### 프로젝트에 파일을 만들면 안 될 때 (회사 저장소 등)
 모든 명령에 같은 `--state-dir <밖의 폴더>`를 준다. 상태 파일이 전부 그 폴더에 생기고 프로젝트는 그대로다.
 ```bash
-python3 <스킬>/scripts/flow_tutor.py watch --root ~/work/some-repo --state-dir ~/flow-tutor-state/some-repo
+flow-tutor watch --root ~/work/some-repo --state-dir ~/flow-tutor-state/some-repo
 ```
 
 ### 정리 세션은 읽기만 한다

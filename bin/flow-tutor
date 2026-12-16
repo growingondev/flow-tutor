@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# flow-tutor 짧은 명령: `flow-tutor watch` = python3 <스킬>/scripts/flow_tutor.py watch
+# install.sh가 ~/.local/bin/flow-tutor 로 이 파일을 링크한다. 링크를 따라가 저장소 위치를 찾는다.
+set -euo pipefail
+SELF="${BASH_SOURCE[0]}"
+while [ -L "$SELF" ]; do
+  DIR="$(cd "$(dirname "$SELF")" && pwd)"
+  SELF="$(readlink "$SELF")"
+  case "$SELF" in /*) ;; *) SELF="$DIR/$SELF" ;; esac
+done
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+exec python3 "$ROOT/skills/flow-tutor/scripts/flow_tutor.py" "$@"
