@@ -2,16 +2,21 @@
 """flow-tutor 감시 프로그램 (AI 아님, 표준 라이브러리만 사용).
 
 하는 일
-  - 개발 세션이 쓰는 .flow-tutor/flow.json 을 지켜본다
+  - 흐름도가 없으면 브라우저에 시작 화면을 띄우고, 고른 설정으로 분석 세션을 실행해 흐름도 초안을 만든다
+    (초안은 화면에서 확인받은 뒤에 flow.json 이 된다)
+  - 개발 세션이 쓰는 flow.json 을 지켜본다
   - 노드가 done 이 되면 정리 세션(claude -p / codex exec)을 읽기 전용으로 실행하고,
     출력된 정리 페이지를 .flow-tutor/pages/<노드 id>.md 로 저장한다
   - 정리 페이지의 근거 코드(`파일:줄`)가 실제로 있는지 검사한다
   - 흐름도 화면을 로컬 서버(127.0.0.1)로 띄우고 실시간으로 갱신한다
 
 파일마다 쓰는 쪽은 하나다
-  flow.json   개발 세션
-  pages/*.md  감시 프로그램 (정리 세션의 출력을 받아 저장)
-  state.json  감시 프로그램 (정리 상태 · 근거 검사 · 이해 표시)
+  flow.json        개발 세션 (처음 한 번은 감시 프로그램이 확인받은 초안을 옮겨 둔다)
+  flow.draft.json  감시 프로그램 (분석 세션이 만든 초안)
+  pages/*.md       감시 프로그램 (정리 세션의 출력을 받아 저장)
+  state.json       감시 프로그램 (정리 상태 · 근거 검사 · 이해 표시)
+  config.json      감시 프로그램 (시작 화면에서 고른 정리 세션 · 모델 · 학습 프로필 값)
+  profile.md       감시 프로그램 (시작 화면) 또는 사용자
 
 사용법
   python3 flow_tutor.py init  [--root 프로젝트]
@@ -21,7 +26,8 @@
   python3 flow_tutor.py render [--root 프로젝트] [--out 파일]
 
   모든 명령에 --state-dir <폴더>를 주면 .flow-tutor 대신 그 폴더를 상태 폴더로 쓴다
-  (프로젝트 저장소에 아무 파일도 만들면 안 될 때).
+  (프로젝트 저장소에 아무 파일도 만들면 안 될 때). 시작 화면에서 정한 위치는
+  ~/.flow-tutor/projects.json 에 적어 두므로 다음부터는 붙이지 않아도 된다.
 """
 from __future__ import annotations
 
@@ -45,6 +51,9 @@ from pathlib import Path
 SKILL_DIR = Path(__file__).resolve().parent.parent
 VIEWER = SKILL_DIR / "assets" / "viewer.html"
 SUMMARIZER_RULES = SKILL_DIR / "references" / "summarizer.md"
+ANALYZE_RULES = SKILL_DIR / "references" / "analyze.md"
+FLOW_SCHEMA = SKILL_DIR / "references" / "flow-schema.md"
+POINTERS = Path(os.environ.get("FLOW_TUTOR_HOME") or Path.home() / ".flow-tutor") / "projects.json"   # 프로젝트 → 상태 폴더 (프로젝트 밖에 둔 경우를 찾으려고)
 PROFILE_TEMPLATE = SKILL_DIR / "references" / "profile-template.md"
 
 VALID_STATUS = {"todo", "current", "done"}
@@ -62,6 +71,14 @@ AGENT_CMDS = {
     "codex": ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
 }
 MODEL_FLAG = {"claude": "--model", "codex": "-m"}
+
+# 상태 폴더 찾기에서 보지 않는 폴더 (외부 패키지 · 빌드 결과 · 엔진 캐시)
+SKIP_DIRS = {".git", "node_modules", "Library", "Temp", "Logs", "obj", "bin", "dist", "build", "vendor", "Packages",
+             "PackageCache", ".venv", "venv", "__pycache__", ".next", ".flow-tutor", "target", ".gradle", ".idea", ".vscode"}
+CODE_EXT = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".cs", ".go", ".rs", ".java", ".kt", ".swift", ".rb",
+            ".php", ".c", ".cc", ".cpp", ".h", ".hpp", ".lua", ".gd", ".dart", ".scala", ".sql", ".vue", ".svelte"}
+DOC_DIRS = ("docs", "doc", "design", "plan", "plans", "planning", "spec", "specs")
+DOC_WORDS = ("기획", "설계", "spec", "design", "prd")
 
 
 def now() -> str:
@@ -255,24 +272,74 @@ def check_evidence(root: Path, page_md: str) -> list[dict]:
     return results
 
 
+# ---------------------------------------------------------------- 상태 폴더 위치
+
+def _pointers() -> dict:
+    try:
+        return json.loads(POINTERS.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def remember_state_dir(root: Path, state_dir: Path) -> None:
+    data = _pointers()
+    data[str(root.resolve())] = str(state_dir.resolve())
+    POINTERS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = POINTERS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, POINTERS)
+
+
+def resolve_state_dir(root: Path, state_dir: str | None) -> tuple[str | None, bool]:
+    """(상태 폴더, 정해졌나). --state-dir > 적어 둔 위치 > 프로젝트 안 .flow-tutor 가 이미 있으면 그것."""
+    if state_dir:
+        return state_dir, True
+    saved = _pointers().get(str(root.resolve()))
+    if saved:
+        return saved, True
+    return None, (root / ".flow-tutor").is_dir()
+
+
 # ---------------------------------------------------------------- 저장소
 
 class Store:
     def __init__(self, root: Path, state_dir: str | None = None):
         self.root = root.resolve()
         # 상태 폴더는 기본적으로 프로젝트 안. 손대면 안 되는 저장소면 --state-dir로 밖에 둔다
-        self.dir = Path(state_dir).resolve() if state_dir else self.root / ".flow-tutor"
-        self.flow_path = self.dir / "flow.json"
-        self.state_path = self.dir / "state.json"
-        self.profile_path = self.dir / "profile.md"
-        self.pages_dir = self.dir / "pages"
-        self.logs_dir = self.dir / "logs"
         self.lock = threading.RLock()
-        self.flow: dict | None = None
-        self.flow_error: str | None = None
-        self.flow_mtime = 0.0
         self.version = 0
-        self.state = self._load_state()
+        self.extra = None   # 감시 프로그램이 화면에 더 보낼 것 (시작 화면 정보) — 함수
+        self.set_dir(state_dir)
+
+    def set_dir(self, state_dir: str | None) -> None:
+        """상태 폴더를 (다시) 정한다. 시작 화면에서 위치를 고르면 바뀐다."""
+        with self.lock:
+            self.dir = Path(state_dir).expanduser().resolve() if state_dir else self.root / ".flow-tutor"
+            self.flow_path = self.dir / "flow.json"
+            self.draft_path = self.dir / "flow.draft.json"
+            self.state_path = self.dir / "state.json"
+            self.profile_path = self.dir / "profile.md"
+            self.config_path = self.dir / "config.json"
+            self.pages_dir = self.dir / "pages"
+            self.logs_dir = self.dir / "logs"
+            self.flow: dict | None = None
+            self.is_draft = False
+            self.flow_error: str | None = None
+            self.flow_mtime = 0.0
+            self.state = self._load_state()
+            self.version += 1
+
+    def load_config(self) -> dict:
+        try:
+            return json.loads(self.config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    def save_config(self, cfg: dict) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.config_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.config_path)
 
     # state.json: {"pages": {id: {...}}, "understood": {id: true}, "jobs": {id: {...}}}
     def _load_state(self) -> dict:
@@ -294,30 +361,31 @@ class Store:
             self.version += 1
 
     def reload_flow(self) -> bool:
-        """flow.json이 바뀌었으면 다시 읽는다. 바뀌었으면 True."""
+        """flow.json(없으면 초안 flow.draft.json)이 바뀌었으면 다시 읽는다. 바뀌었으면 True."""
+        path, draft = (self.flow_path, False) if self.flow_path.is_file() else (self.draft_path, True)
         try:
-            mtime = self.flow_path.stat().st_mtime
+            mtime = path.stat().st_mtime
         except FileNotFoundError:
             with self.lock:
-                if self.flow_error != "flow.json 없음":
-                    self.flow, self.flow_error = None, "flow.json 없음"
+                if self.flow_error != "flow.json 없음" or self.flow is not None:
+                    self.flow, self.is_draft, self.flow_error, self.flow_mtime = None, False, "flow.json 없음", 0.0
                     self.version += 1
                     return True
             return False
-        if mtime == self.flow_mtime:
+        if mtime == self.flow_mtime and draft == self.is_draft:
             return False
         self.flow_mtime = mtime
         try:
-            flow = json.loads(self.flow_path.read_text(encoding="utf-8"))
+            flow = json.loads(path.read_text(encoding="utf-8"))
             errors = validate(flow)
         except (OSError, json.JSONDecodeError) as exc:
-            flow, errors = None, [f"flow.json을 읽지 못함: {exc}"]
+            flow, errors = None, [f"{path.name}을 읽지 못함: {exc}"]
         with self.lock:
             if errors:
                 # 쓰는 중에 읽었을 수도 있으니 마지막 정상 흐름도는 그대로 두고 오류만 띄운다
                 self.flow_error = "; ".join(errors)
             else:
-                self.flow, self.flow_error = flow, None
+                self.flow, self.is_draft, self.flow_error = flow, draft, None
             self.version += 1
         return True
 
@@ -350,14 +418,28 @@ class Store:
                         info["job"] = job
                     if info:
                         pages[nid] = info
-            return {
+            snap = {
                 "version": self.version,
                 "flow": flow,
-                "flow_error": self.flow_error,
+                "draft": self.is_draft,
+                "flow_error": None if self.flow_error == "flow.json 없음" else self.flow_error,
                 "profile": profile_id(self.profile_text()),
+                "profile_line": profile_line(self.profile_text()),
                 "pages": pages,
                 "understood": dict(self.state["understood"]),
             }
+        if self.extra:
+            snap["setup"] = self.extra()
+        return snap
+
+
+def profile_line(text: str) -> str:
+    """머리말에 보여 줄 한 줄: 목표, 없으면 깊게 알고 싶은 것."""
+    for head in ("목표", "깊게 알고 싶은 것"):
+        m = re.search(rf"^##\s*{head}\s*\n+(.+?)\s*$", text, re.M)
+        if m and not m.group(1).startswith("(예:"):
+            return m.group(1).strip()[:80]
+    return ""
 
 
 def strip_frontmatter(md: str) -> str:
@@ -430,7 +512,7 @@ def extract_page(stdout: str) -> str | None:
 def run_job(store: Store, args, nid: str) -> None:
     with store.lock:
         node = next((n for n in (store.flow or {}).get("nodes", []) if n["id"] == nid), None)
-        if not node or node.get("status") != "done":
+        if not node or node.get("status") != "done" or store.is_draft:
             store.state["jobs"].pop(nid, None)
             store.save_state()
             return
@@ -484,7 +566,7 @@ def pending_nodes(store: Store) -> list[str]:
     """정리 페이지를 (다시) 만들어야 하는 done 노드."""
     out = []
     with store.lock:
-        if not store.flow:
+        if not store.flow or store.is_draft:
             return out
         for n in store.flow["nodes"]:
             if n.get("status") != "done":
@@ -500,14 +582,350 @@ def pending_nodes(store: Store) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------- 프로젝트 살펴보기 (AI 아님)
+
+def scan_project(root: Path, limit: int = 20000) -> dict:
+    """기획 문서와 코드가 있는지 본다. 흐름도 만드는 방법(A·B·C)과 걸릴 시간을 짐작하는 데만 쓴다."""
+    docs, code_files, seen = [], [], 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".") and not d.startswith("Build")]
+        rel_dir = Path(dirpath).relative_to(root)
+        depth = len(rel_dir.parts)
+        in_doc_dir = any(p.lower() in DOC_DIRS for p in rel_dir.parts)
+        for f in filenames:
+            seen += 1
+            if seen > limit:
+                break
+            rel = (rel_dir / f).as_posix()
+            low = f.lower()
+            ext = os.path.splitext(low)[1]
+            if ext in (".md", ".txt", ".pdf") and (in_doc_dir or (low.startswith("readme") and depth <= 2)
+                                                    or any(w in low for w in DOC_WORDS)):
+                if not any(w in low for w in ("changelog", "license", "회의")):
+                    docs.append(rel)
+            elif ext in CODE_EXT:
+                code_files.append(rel_dir / f)
+        if seen > limit:
+            break
+    lines = 0
+    for f in code_files[:4000]:
+        try:
+            fp = root / f
+            if fp.stat().st_size < 1_000_000:
+                with fp.open("rb") as fh:
+                    lines += sum(1 for _ in fh)
+        except OSError:
+            pass
+    if len(code_files) > 4000:
+        lines = int(lines * len(code_files) / 4000)
+    plan_docs = [d for d in docs if not d.lower().split("/")[-1].startswith("readme")]
+    has_code = len(code_files) > 0
+    mode = ("B" if has_code else "A") if (plan_docs or (docs and has_code)) else ("C" if has_code else "A")
+    return {"docs": docs[:30], "doc_count": len(docs), "code_files": len(code_files), "code_lines": lines,
+            "mode": mode, "minutes": max(2, round(lines / 1800)) if has_code else 2}
+
+
+# ---------------------------------------------------------------- 학습 프로필 (시작 화면 값 → profile.md)
+
+PROFILE_KEYS = {"goal": str, "deep": list, "light": list, "known": str, "length": str, "analogy": str, "code": str}
+
+
+def clean_profile(data: dict) -> dict:
+    out = {}
+    for k, typ in PROFILE_KEYS.items():
+        v = data.get(k)
+        if typ is list:
+            out[k] = [str(x).strip()[:40] for x in (v or []) if str(x).strip()][:12]
+        else:
+            out[k] = str(v or "").strip()[:400]
+    out["length"] = out["length"] if out["length"] in ("짧게", "보통", "길게") else "보통"
+    out["analogy"] = out["analogy"] if out["analogy"] in ("쓴다", "안 쓴다") else "쓴다"
+    out["code"] = out["code"] if out["code"] in ("꼭 필요한 줄만", "자세히") else "꼭 필요한 줄만"
+    return out
+
+
+def render_profile(p: dict) -> str:
+    body = (f"## 목표\n{p['goal'] or '(비어 있음)'}\n\n"
+            f"## 깊게 알고 싶은 것\n{', '.join(p['deep']) or '(비어 있음)'}\n\n"
+            f"## 간단히만 알면 되는 것\n{', '.join(p['light']) or '(비어 있음)'}\n\n"
+            f"## 이미 아는 것\n{p['known'] or '(비어 있음)'}\n\n"
+            f"## 설명 방식\n- 길이: {p['length']}\n- 비유: {p['analogy']}\n- 코드 인용: {p['code']}\n"
+            f"- DB를 다루는 노드는 표 구조(ERD)를 함께 설명\n")
+    pid = "p-" + hashlib.sha1(body.encode()).hexdigest()[:6]
+    return f"---\nid: {pid}\n---\n\n{body}"
+
+
+# ---------------------------------------------------------------- 분석 세션 (흐름도 초안 만들기)
+
+def build_analyze_prompt(root: Path, scan: dict, note: str = "", previous: dict | None = None, errors: list | None = None) -> str:
+    rules = ANALYZE_RULES.read_text(encoding="utf-8")
+    schema = FLOW_SCHEMA.read_text(encoding="utf-8")
+    docs = "\n".join(f"- {d}" for d in scan["docs"]) or "(찾지 못함)"
+    extra = ""
+    if previous:
+        extra += f"\n# 지난 초안\n```json\n{json.dumps(previous, ensure_ascii=False)}\n```\n"
+    if note:
+        extra += f"\n# 사용자가 고쳐 달라고 한 것 (지난 초안 기준)\n{note}\n"
+    if errors:
+        extra += "\n# 지난 출력의 형식 오류 (고쳐서 다시 출력)\n" + "\n".join(f"- {e}" for e in errors) + "\n"
+    return f"""너는 flow-tutor의 **분석 세션**이다. 감시 프로그램이 자동으로 실행한 읽기 전용 작업이다.
+사용자에게 묻지 않는다 (대화 상대가 없다). 아래 「흐름도 만들기 규칙」의 「자동 분석 세션일 때」를 따른다.
+파일을 고치거나 만들지 않는다. 다른 지침 노트나 문서를 찾지 않는다.
+최종 출력은 flow.json 내용 **JSON 하나뿐**이어야 한다 (```json 코드 블록 하나, 앞뒤 설명 없이).
+
+# 프로젝트
+- 루트: {root} (모든 경로는 이 루트 기준 상대경로)
+- 감시 프로그램이 찾은 문서 {scan['doc_count']}개:
+{docs}
+- 코드 파일 {scan['code_files']}개 · 약 {scan['code_lines']}줄
+- 짐작한 방법: {scan['mode']} (규칙의 표를 보고 직접 판단해도 된다)
+
+# 흐름도 만들기 규칙
+{rules}
+
+# flow.json 형식
+{schema}
+{extra}"""
+
+
+def extract_json(stdout: str) -> dict | None:
+    text = stdout.strip()
+    m = re.search(r"```(?:json)?\s*\n(\{.*\})\s*\n```", text, re.S)
+    cand = m.group(1) if m else text[text.find("{"): text.rfind("}") + 1] if "{" in text else ""
+    try:
+        data = json.loads(cand)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def check_flow_evidence(root: Path, flow: dict) -> tuple[int, int]:
+    """초안 done 노드의 근거 줄이 실제로 있는지 센다 (확인, 전체)."""
+    ok = total = 0
+    for n in flow.get("nodes", []):
+        for ev in n.get("evidence") or []:
+            total += 1
+            ref = f"`{ev.get('file')}:{ev.get('lines') or 1}`"
+            res = check_evidence(root, f"## 근거\n- {ref}\n")
+            ok += all(r["ok"] for r in res)
+    return ok, total
+
+
+class Controller:
+    """시작 화면 · 분석 세션 · 초안 확인을 맡는다 (watch 안에서만)."""
+
+    def __init__(self, store: "Store", args, decided: bool):
+        self.store, self.args, self.decided = store, args, decided
+        self.scan = scan_project(store.root)
+        self.analysis: dict = {"status": "idle"}
+        self.lock = threading.Lock()
+
+    # 화면에 보낼 것
+    def view(self) -> dict:
+        st = self.store
+        cfg = st.load_config() if self.decided else {}
+        if st.flow and not st.is_draft:
+            stage = "ready"
+        elif self.analysis["status"] == "running":
+            stage = "analyzing"
+        elif self.analysis["status"] == "failed":
+            stage = "failed"
+        elif st.flow and st.is_draft:
+            stage = "draft"
+        else:
+            stage = "setup"
+        a = dict(self.analysis)
+        if a.get("started_ts"):
+            a["elapsed"] = int(time.time() - a.pop("started_ts"))
+        info = {
+            "stage": stage, "decided": self.decided, "root": str(st.root), "name": st.root.name,
+            "state_dir": str(st.dir), "state_in_project": st.dir == st.root / ".flow-tutor",
+            "default_out": str(Path.home() / "flow-tutor-state" / st.root.name),
+            "scan": self.scan, "agents": {k: bool(shutil.which(v[0])) for k, v in AGENT_CMDS.items()},
+            "agent": self.args.agent, "model": self.args.model or "", "custom_cmd": bool(self.args.agent_cmd),
+            "profile": cfg.get("profile"), "analysis": a,
+        }
+        if stage == "draft":
+            ok, total = check_flow_evidence(st.root, st.flow)
+            info["draft_evidence"] = {"ok": ok, "total": total}
+        return info
+
+    def _apply_choice(self, data: dict) -> str | None:
+        agent = data.get("agent")
+        if agent not in AGENT_CMDS:
+            return "정리 세션은 claude 또는 codex 중 하나"
+        model = str(data.get("model") or "").strip()
+        if model and not re.match(r"^[A-Za-z0-9._:\-\[\]]{1,60}$", model):
+            return "모델 이름에 쓸 수 없는 글자가 있음"
+        if not self.args.agent_cmd and not shutil.which(AGENT_CMDS[agent][0]):
+            return f"'{AGENT_CMDS[agent][0]}' 명령을 찾지 못했어요. 설치했는지 확인하거나 다른 쪽을 골라 주세요."
+        self.args.agent, self.args.model = agent, (model or None)
+        return None
+
+    def _save_profile_and_choice(self, data: dict) -> None:
+        prof = clean_profile(data.get("profile") or {})
+        st = self.store
+        st.dir.mkdir(parents=True, exist_ok=True)
+        st.profile_path.write_text(render_profile(prof), encoding="utf-8")
+        cfg = st.load_config()
+        cfg.update({"agent": self.args.agent, "model": self.args.model, "profile": prof})
+        st.save_config(cfg)
+        with st.lock:
+            st.version += 1
+
+    def setup(self, data: dict) -> tuple[int, dict]:
+        """시작 화면 「흐름도 만들기」."""
+        with self.lock:
+            if self.analysis["status"] == "running":
+                return 409, {"error": "이미 흐름도를 만드는 중이에요"}
+            if self.store.flow and not self.store.is_draft:
+                return 409, {"error": "흐름도가 이미 있어요"}
+            err = self._apply_choice(data)
+            if err:
+                return 400, {"error": err}
+            st = self.store
+            if not self.decided:
+                if data.get("where") == "out":
+                    raw = str(data.get("state_dir") or "").strip()
+                    target = Path(raw).expanduser()
+                    if not raw or not target.is_absolute():
+                        return 400, {"error": "프로젝트 밖 폴더는 절대 경로(/ 또는 ~ 로 시작)로 적어 주세요"}
+                    target = target.resolve()
+                    if target == st.root or st.root in target.parents and target.name != ".flow-tutor":
+                        return 400, {"error": "「프로젝트 밖」인데 프로젝트 안 폴더예요"}
+                else:
+                    target = st.root / ".flow-tutor"
+                target.mkdir(parents=True, exist_ok=True)
+                if target == st.root / ".flow-tutor" and data.get("gitignore", True):
+                    gi = target / ".gitignore"   # 프로젝트의 .gitignore는 건드리지 않고 이 폴더만 git에서 뺀다
+                    if not gi.exists():
+                        gi.write_text("# flow-tutor 상태 폴더: git에 올리지 않음\n*\n", encoding="utf-8")
+                st.set_dir(str(target))
+                remember_state_dir(st.root, target)
+                self.decided = True
+                log(f"상태 폴더: {target}")
+            self._save_profile_and_choice(data)
+            if not data.get("build", True):
+                return 200, {"ok": True}
+            self._start_analysis(note="")
+            return 200, {"ok": True}
+
+    def save_profile(self, data: dict) -> tuple[int, dict]:
+        """흐름도 화면의 「학습 프로필 · 설정」 저장 (다음 정리부터 반영)."""
+        if not self.decided:
+            return 409, {"error": "상태 폴더를 먼저 정해 주세요"}
+        err = self._apply_choice(data)
+        if err:
+            return 400, {"error": err}
+        self._save_profile_and_choice(data)
+        log(f"학습 프로필 저장 (정리 세션 {self.args.agent}{' · ' + self.args.model if self.args.model else ''})")
+        return 200, {"ok": True}
+
+    def draft_action(self, data: dict) -> tuple[int, dict]:
+        st = self.store
+        action = data.get("action")
+        with self.lock:
+            if action == "retry" and self.analysis["status"] == "failed":
+                self._start_analysis(note=self.analysis.get("note", ""))
+                return 200, {"ok": True}
+            if action == "back" and self.analysis["status"] == "failed":
+                self.analysis = {"status": "idle"}
+                with st.lock:
+                    st.version += 1
+                return 200, {"ok": True}
+            if not (st.flow and st.is_draft):
+                return 409, {"error": "확인할 초안이 없어요"}
+            if action == "accept":
+                if st.flow_path.exists():
+                    return 409, {"error": "flow.json이 이미 있어요"}
+                flow = dict(st.flow)
+                flow["updated"] = now()
+                tmp = st.flow_path.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(flow, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(tmp, st.flow_path)
+                st.draft_path.unlink(missing_ok=True)
+                log("초안을 확인받아 flow.json으로 저장 → 끝난 노드 정리 시작")
+                return 200, {"ok": True}
+            if action == "redo":
+                self._start_analysis(note=str(data.get("note") or "").strip()[:2000], previous=st.flow)
+                return 200, {"ok": True}
+        return 400, {"error": "알 수 없는 요청"}
+
+    def _start_analysis(self, note: str, previous: dict | None = None) -> None:
+        self.analysis = {"status": "running", "started": now(), "started_ts": time.time(), "note": note,
+                         "agent": self.args.agent, "model": self.args.model or ""}
+        with self.store.lock:
+            self.store.version += 1
+        threading.Thread(target=self._run_analysis, args=(note, previous), daemon=True).start()
+
+    def _run_analysis(self, note: str, previous: dict | None) -> None:
+        st, args = self.store, self.args
+        cmd = agent_command(args)
+        st.logs_dir.mkdir(parents=True, exist_ok=True)
+        log(f"흐름도 만들기 시작 ({' '.join(cmd[:2])}) — 코드 약 {self.scan['code_lines']}줄, {self.scan['minutes']}분쯤 걸릴 수 있음")
+        errors: list[str] | None = None
+        flow = None
+        error = None
+        for attempt in (1, 2):   # 형식 오류면 오류를 알려 주고 한 번 더
+            prompt = build_analyze_prompt(st.root, self.scan, note, previous, errors)
+            try:
+                proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
+                                      cwd=st.root, timeout=args.analyze_timeout)
+            except FileNotFoundError:
+                error = f"명령을 찾지 못함: {cmd[0]}"
+                break
+            except subprocess.TimeoutExpired:
+                error = f"{args.analyze_timeout}초 안에 끝나지 않음 (--analyze-timeout으로 늘릴 수 있음)"
+                break
+            (st.logs_dir / f"analyze-{attempt}.log").write_text(
+                f"$ {shlex.join(cmd)}\n[exit {proc.returncode}]\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}",
+                encoding="utf-8")
+            if proc.returncode != 0:
+                last = (proc.stderr.strip().splitlines() or [""])[-1][:200]
+                error = f"분석 세션 종료 코드 {proc.returncode}: {last} (logs/analyze-{attempt}.log)"
+                break
+            flow = extract_json(proc.stdout)
+            errors = validate(flow) if flow else ["출력에서 JSON을 찾지 못함"]
+            if not errors:
+                break
+            log(f"초안 형식 오류 {len(errors)}개 — {'한 번 더 시도' if attempt == 1 else '포기'}")
+        else:
+            error = "초안 형식 오류: " + "; ".join(errors[:5]) + " (logs/analyze-2.log)"
+        if not error and errors:
+            error = "초안 형식 오류: " + "; ".join(errors[:5])
+        with self.lock:
+            if error:
+                self.analysis = {"status": "failed", "error": error, "note": note, "finished": now()}
+                log(f"흐름도 만들기 실패: {error}")
+            else:
+                flow.setdefault("version", 1)
+                flow["updated"] = now()
+                tmp = st.draft_path.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(flow, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(tmp, st.draft_path)
+                self.analysis = {"status": "idle"}
+                done = sum(1 for n in flow["nodes"] if n.get("status") == "done")
+                log(f"흐름도 초안 완성: 노드 {len(flow['nodes'])}개 (완료 {done}개) — 화면에서 확인해 주세요")
+        with st.lock:
+            st.version += 1
+
+
 # ---------------------------------------------------------------- 화면 서버
 
-def make_handler(store: Store):
+def make_handler(store: Store, ctl: "Controller | None" = None, port: int = 8765):
     viewer_html = VIEWER.read_text(encoding="utf-8")
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # 접속 로그는 찍지 않는다
             pass
+
+        def _host_ok(self) -> bool:
+            # 다른 사이트가 DNS 이름을 127.0.0.1로 돌려 이 서버에 붙는 것(DNS rebinding)을 막는다
+            if self.headers.get("Host") in hosts:
+                return True
+            self._send(403, b"forbidden host", "text/plain")
+            return False
 
         def _send(self, code: int, body: bytes, ctype: str) -> None:
             self.send_response(code)
@@ -518,6 +936,8 @@ def make_handler(store: Store):
             self.wfile.write(body)
 
         def do_GET(self):
+            if not self._host_ok():
+                return
             if self.path in ("/", "/index.html"):
                 self._send(200, viewer_html.encode(), "text/html; charset=utf-8")
             elif self.path == "/api/state":
@@ -528,19 +948,39 @@ def make_handler(store: Store):
 
         def do_POST(self):
             # 다른 사이트에서 보내는 요청을 막기 위해 JSON 요청만 받는다 (교차 출처면 사전 요청에서 막힘)
-            if self.path != "/api/understood" or not self.headers.get("Content-Type", "").startswith("application/json"):
+            if not self._host_ok():
+                return
+            routes = {"/api/understood", "/api/setup", "/api/profile", "/api/draft"}
+            if self.path not in routes or not self.headers.get("Content-Type", "").startswith("application/json"):
                 self._send(400, b"bad request", "text/plain")
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                data = json.loads(self.rfile.read(min(length, 10_000)))
+                data = json.loads(self.rfile.read(min(length, 50_000)))
+                if not isinstance(data, dict):
+                    raise TypeError
+            except (ValueError, TypeError):
+                self._send(400, b"bad json", "text/plain")
+                return
+            if self.path != "/api/understood":
+                if not ctl:
+                    self._send(404, b"no controller", "text/plain")
+                    return
+                fn = {"/api/setup": ctl.setup, "/api/profile": ctl.save_profile, "/api/draft": ctl.draft_action}[self.path]
+                try:
+                    code, body = fn(data)
+                except OSError as exc:
+                    code, body = 500, {"error": f"파일을 쓰지 못함: {exc}"}
+                self._send(code, json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+                return
+            try:
                 nid, value = data["id"], bool(data["value"])
-            except (ValueError, KeyError, TypeError):
+            except (KeyError, TypeError):
                 self._send(400, b"bad json", "text/plain")
                 return
             with store.lock:
                 ids = {n["id"] for n in (store.flow or {}).get("nodes", [])}
-                if nid not in ids:
+                if nid not in ids or store.is_draft:
                     self._send(404, b"no node", "text/plain")
                     return
                 if value:
@@ -556,7 +996,7 @@ def make_handler(store: Store):
 # ---------------------------------------------------------------- 명령
 
 def cmd_init(args) -> int:
-    store = Store(Path(args.root), args.state_dir)
+    store = Store(Path(args.root), resolve_state_dir(Path(args.root), args.state_dir)[0])
     store.pages_dir.mkdir(parents=True, exist_ok=True)
     made = []
     if not store.profile_path.exists():
@@ -569,7 +1009,7 @@ def cmd_init(args) -> int:
 
 
 def cmd_check(args) -> int:
-    store = Store(Path(args.root), args.state_dir)
+    store = Store(Path(args.root), resolve_state_dir(Path(args.root), args.state_dir)[0])
     store.reload_flow()
     if store.flow_error:
         print("flow.json 형식 오류:", file=sys.stderr)
@@ -582,7 +1022,7 @@ def cmd_check(args) -> int:
 
 
 def cmd_render(args) -> int:
-    store = Store(Path(args.root), args.state_dir)
+    store = Store(Path(args.root), resolve_state_dir(Path(args.root), args.state_dir)[0])
     store.reload_flow()
     if not store.flow:
         print(store.flow_error, file=sys.stderr)
@@ -596,13 +1036,22 @@ def cmd_render(args) -> int:
 
 
 def cmd_watch(args) -> int:
-    store = Store(Path(args.root), args.state_dir)
+    root = Path(args.root)
+    state_dir, decided = resolve_state_dir(root, args.state_dir)
+    store = Store(root, state_dir)
+    # 정리 세션 · 모델: 명령에 준 값 > 시작 화면에서 고른 값(config.json) > claude
+    cfg = store.load_config() if decided else {}
+    args.agent = args.agent or cfg.get("agent") or "claude"
+    if args.model is None:
+        args.model = cfg.get("model") or None
     if not args.agent_cmd and not shutil.which(AGENT_CMDS[args.agent][0]):
-        print(f"'{AGENT_CMDS[args.agent][0]}' 명령을 찾지 못함. 설치하거나 --agent / --agent-cmd를 바꿔 주세요.", file=sys.stderr)
-        return 1
+        log(f"주의: '{AGENT_CMDS[args.agent][0]}' 명령을 찾지 못함. 시작 화면에서 다른 쪽을 고르거나 설치해 주세요.")
     store.reload_flow()
-    if store.flow_error:
+    if store.flow_error and store.flow_error != "flow.json 없음":
         log(f"흐름도 오류: {store.flow_error}")
+    ctl = None if args.once else Controller(store, args, decided)
+    if ctl:
+        store.extra = ctl.view
 
     jobs: queue.Queue[str] = queue.Queue()
 
@@ -625,7 +1074,7 @@ def cmd_watch(args) -> int:
             run_job(store, args, jobs.get())
 
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(store))
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(store, ctl, args.port))
     except OSError as exc:
         print(f"포트 {args.port}을(를) 열지 못함 ({exc.strerror}). 다른 감시 프로그램이 켜져 있거나 다른 프로그램이 쓰는 중. --port로 바꿔 주세요.", file=sys.stderr)
         return 1
@@ -633,15 +1082,19 @@ def cmd_watch(args) -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{args.port}/"
     log(f"흐름도 화면: {url}  (끄려면 Ctrl+C)")
+    if not store.flow:
+        log("흐름도가 아직 없어요. 브라우저의 시작 화면에서 설정하고 「흐름도 만들기」를 눌러 주세요.")
+    else:
+        log(f"상태 폴더: {store.dir}")
     if not args.no_open:
         webbrowser.open(url)
 
     try:
         while True:
             if store.reload_flow():
-                if store.flow_error:
+                if store.flow_error and store.flow_error != "flow.json 없음":
                     log(f"흐름도 오류: {store.flow_error}")
-                elif store.flow:
+                elif store.flow and not store.is_draft:
                     log(f"흐름도 갱신 (current: {store.flow.get('current') or '없음'})")
             enqueue_pending()
             time.sleep(args.interval)
@@ -668,12 +1121,13 @@ def main() -> int:
     p.add_argument("--out")
     p = sub.add_parser("watch", help="감시 + 정리 세션 자동 실행 + 실시간 화면")
     common(p)
-    p.add_argument("--agent", choices=sorted(AGENT_CMDS), default="claude")
-    p.add_argument("--model", help="정리 세션 모델 (예: sonnet)")
+    p.add_argument("--agent", choices=sorted(AGENT_CMDS), help="정리·분석 세션 (기본: 시작 화면에서 고른 값, 없으면 claude)")
+    p.add_argument("--model", help="정리·분석 세션 모델 (예: sonnet). 기본: 시작 화면에서 고른 값")
     p.add_argument("--agent-cmd", help="정리 세션 명령을 직접 지정 (프롬프트는 표준 입력으로 전달)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--interval", type=float, default=1.0, help="flow.json 확인 주기(초)")
     p.add_argument("--timeout", type=int, default=600, help="정리 세션 하나의 제한 시간(초)")
+    p.add_argument("--analyze-timeout", type=int, default=1800, help="흐름도 만들기(분석 세션) 제한 시간(초)")
     p.add_argument("--once", action="store_true", help="밀린 정리만 하고 끝내기 (화면 없음)")
     p.add_argument("--no-open", action="store_true", help="브라우저를 자동으로 열지 않기")
 

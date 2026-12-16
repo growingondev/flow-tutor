@@ -149,12 +149,121 @@ aside.panel.wide{width:640px}
 .empty{padding:28px 32px;color:var(--muted);font-size:15px;line-height:24px}
 #toasts{position:fixed;left:50%;top:100px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
 .toast{padding:10px 16px;border-radius:10px;background:#22313A;box-shadow:0 0 0 1px var(--todo),0 8px 24px rgba(0,0,0,.4);font-size:14px;transition:opacity .3s}
+/* 시작 화면 */
+#start{display:flex;min-height:100vh}
+#start .form{flex:1;min-width:0;padding:40px 56px 64px}
+#start .form>*{max-width:860px}
+#start h1{margin:0 0 8px;font-size:28px;line-height:36px}
+.lead{margin:0 0 24px;font-size:15px;line-height:24px;color:var(--muted)}
+.step{display:flex;gap:16px;padding:24px 0;border-top:1px solid var(--line)}
+.num{width:28px;height:28px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:var(--neon);color:#10170A;box-shadow:0 0 14px rgba(184,255,60,.5)}
+.num.done{background:var(--raised);color:var(--teal);box-shadow:none}
+.step .body{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
+.step h2{margin:0;font-size:17px;line-height:28px}
+.lbl{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:8px}
+.inp{height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--page);color:var(--text);font:inherit;font-size:14px;font-weight:400;width:100%}
+.inp.mono{font-family:var(--mono);font-size:13px}
+.inp[readonly]{color:var(--muted)}
+textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
+.found{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:13px;line-height:20px;color:var(--muted)}
+.found b{color:var(--teal);font-size:14px} .found small{font-family:var(--mono);font-size:12px}
+.radios{display:flex;gap:12px}
+.radio{flex:1;display:flex;gap:12px;padding:14px 16px;border-radius:10px;border:1px solid var(--line);cursor:pointer}
+.radio:has(input:checked){border-color:var(--neon);background:rgba(184,255,60,.05)}
+.radio input{accent-color:var(--neon);width:16px;height:16px;margin:2px 0 0}
+.radio span{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+.radio small{font-size:13px;line-height:20px;color:var(--muted);font-weight:400}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)} .check input{accent-color:var(--neon);width:16px;height:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13px;font-weight:500}
+.chip[aria-pressed=true]{border-color:var(--teal);background:rgba(94,234,212,.08);color:var(--text)}
+.chips.light .chip[aria-pressed=true]{border-color:#5C6E75;background:transparent;color:var(--text)}
+.chipadd{height:34px;width:150px;padding:0 12px;border-radius:17px;border:1px dashed var(--line);background:transparent;color:var(--text);font:inherit;font-size:13px}
+.segs{display:flex;flex-wrap:wrap;gap:12px 28px}
+.segrow{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.hint{margin:0;font-size:13px;line-height:20px;color:var(--muted)}
+#start aside{width:520px;flex:none;padding:40px;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;gap:16px;position:sticky;top:0;height:100vh}
+#start aside h2{margin:0;font-size:15px}
+#start aside p{margin:0;font-size:13px;line-height:20px;color:var(--muted)}
+#prompt{flex:1;margin:0;padding:20px;border-radius:10px;background:var(--page);border:1px solid var(--line);font-family:var(--mono);font-size:12.5px;line-height:21px;color:#C4D3D7;white-space:pre-wrap;overflow:auto}
+#prompt .k{color:var(--muted)} #prompt .n{color:var(--neon)}
+.btns{display:flex;gap:12px}
+.btn.primary{flex:1;border:0;background:var(--neon);color:#10170A;font-weight:700;box-shadow:0 0 24px rgba(184,255,60,.35)}
+.btn:disabled{opacity:.5;cursor:default}
+.err{padding:12px 14px;border-radius:10px;border:1px solid #5C2E22;background:#2A1712;color:var(--bad);font-size:14px;line-height:21px}
+/* 흐름도를 만드는 중 */
+#building{position:fixed;inset:0;background:rgba(13,19,22,.96);display:flex;align-items:center;justify-content:center;z-index:50}
+#building .box{width:520px;display:flex;flex-direction:column;gap:14px}
+#building h2{margin:0 0 6px;font-size:22px}
+.bstep{display:flex;align-items:center;gap:10px;font-size:15px;line-height:22px;color:var(--muted)}
+.bstep::before{content:"";width:8px;height:8px;flex:none;border-radius:4px;border:1.5px dashed var(--todo)}
+.bstep.on{color:var(--text)} .bstep.on::before{border:0;background:var(--neon);box-shadow:0 0 8px var(--neon);animation:pulse 1.6s ease-in-out infinite}
+.bstep.done{color:var(--teal)} .bstep.done::before{content:"✓";border:0;width:auto;height:auto;font-size:13px}
+.bstep.bad{color:var(--bad)} .bstep.bad::before{content:"!";border:0;width:auto;height:auto;font-weight:700}
+.bstep small{color:var(--muted);font-variant-numeric:tabular-nums}
+/* 초안 확인 띠 */
+#draftbar{display:flex;align-items:center;gap:16px;padding:14px 32px;background:#172012;border-bottom:1px solid #3B5216;font-size:14px;line-height:21px}
+#draftbar .t{flex:1;min-width:0} #draftbar b{color:var(--neon)}
+#draftbar .btn{height:40px}
+#redo{display:flex;gap:12px;padding:0 32px 14px;background:#172012;border-bottom:1px solid #3B5216}
+#redo textarea{flex:1}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<!-- 시작 화면: 흐름도가 없을 때 · 「학습 프로필 · 설정」 -->
+<div id="start" class="hidden">
+  <div class="form">
+    <h1 id="st-h1">새 흐름도 시작</h1>
+    <p class="lead" id="st-lead">여기서 정한 내용은 정리 세션에 그대로 넘어가, 노드마다 정리 페이지를 내 수준에 맞춰 씁니다.</p>
+    <section class="step"><span class="num done">✓</span><div class="body"><h2>어떤 프로젝트인가요</h2>
+      <label class="lbl">프로젝트 폴더<input class="inp mono" id="f-root" readonly></label>
+      <div class="found" id="f-found"></div>
+      <p class="hint">다른 프로젝트라면 그 폴더에서 <code>flow-tutor watch</code>를 켜 주세요.</p>
+    </div></section>
+    <section class="step"><span class="num" id="n-where">2</span><div class="body"><h2>정리 페이지를 어디에 둘까요</h2>
+      <div id="where-pick">
+        <div class="radios">
+          <label class="radio"><input type="radio" name="where" value="in" checked><span>프로젝트 안<small>.flow-tutor 폴더</small></span></label>
+          <label class="radio"><input type="radio" name="where" value="out"><span>프로젝트 밖<small>회사 저장소처럼 파일을 만들면 안 될 때</small></span></label>
+        </div>
+        <label class="check" id="gi-l" style="margin-top:12px"><input type="checkbox" id="f-gi" checked>git에 올리지 않기 (폴더 안에 .gitignore를 둬요. 프로젝트의 .gitignore는 건드리지 않아요)</label>
+        <input class="inp mono hidden" id="f-state" aria-label="정리 페이지를 둘 폴더" style="margin-top:12px">
+      </div>
+      <div id="where-fixed" class="hidden"><input class="inp mono" id="f-state-fixed" readonly aria-label="상태 폴더"><p class="hint" style="margin-top:8px">이미 정해진 위치예요. 바꾸려면 감시 프로그램을 <code>--state-dir</code>로 켜 주세요.</p></div>
+    </div></section>
+    <section class="step"><span class="num">3</span><div class="body"><h2>무엇을 배우고 싶나요</h2>
+      <label class="lbl">목표<textarea class="inp" id="f-goal" rows="2" placeholder="예: 서버와 DB가 어떻게 이어지는지 설명할 수 있게 되기"></textarea></label>
+      <div class="lbl">깊게 알고 싶은 것<div class="chips" id="f-deep"></div></div>
+      <div class="lbl">간단히만 알면 되는 것<div class="chips light" id="f-light"></div></div>
+      <label class="lbl">이미 아는 것<input class="inp" id="f-know" placeholder="예: Python, REST API 기본"></label>
+      <div class="lbl">설명 방식<div class="segs">
+        <div class="segrow">길이<div class="seg" data-k="length"><button>짧게</button><button aria-pressed="true">보통</button><button>길게</button></div></div>
+        <div class="segrow">비유<div class="seg" data-k="analogy"><button aria-pressed="true">쓴다</button><button>안 쓴다</button></div></div>
+        <div class="segrow">코드 인용<div class="seg" data-k="code"><button aria-pressed="true">꼭 필요한 줄만</button><button>자세히</button></div></div>
+      </div></div>
+    </div></section>
+    <section class="step"><span class="num">4</span><div class="body"><h2>정리는 누가 할까요</h2>
+      <div class="segs">
+        <div class="segrow">세션<div class="seg" data-k="agent"><button data-a="claude">Claude</button><button data-a="codex">Codex</button></div></div>
+        <div class="segrow">모델<div class="seg" data-k="model" id="f-models"></div><input class="inp mono" id="f-model" placeholder="직접 입력" style="width:180px;height:38px" aria-label="모델 직접 입력"></div>
+      </div>
+      <p class="hint" id="f-agent-note"></p>
+    </div></section>
+  </div>
+  <aside>
+    <h2>정리 세션에 넘어가는 지시</h2>
+    <p>왼쪽을 고치면 바로 바뀝니다. 노드마다 이 학습 프로필에 그 노드의 내용과 앞뒤 연결이 붙어서 넘어가요.</p>
+    <pre id="prompt"></pre>
+    <div class="err hidden" id="st-err" role="alert"></div>
+    <div class="btns"><button class="btn primary" id="go">흐름도 만들기</button><button class="btn hidden" id="st-back">흐름도로 돌아가기</button></div>
+  </aside>
+</div>
+<div id="building" class="hidden" role="status"><div class="box"><h2 id="b-h2">흐름도를 만드는 중</h2><div id="b-steps"></div><p class="hint" id="b-note"></p><div class="err hidden" id="b-err"></div><div class="btns hidden" id="b-btns"><button class="btn primary" id="b-retry">다시 시도</button><button class="btn" id="b-back">설정으로</button></div></div></div>
 <div id="app">
   <div id="banner" class="hidden"></div>
+  <div id="draftbar" class="hidden"><div class="t" id="d-text"></div><button class="btn primary" id="d-accept" style="flex:none">이대로 시작</button><button class="btn" id="d-redo">다시 만들기</button></div>
+  <div id="redo" class="hidden"><textarea class="inp" id="d-note" rows="2" placeholder="무엇을 고칠까요? 예: 결제 노드를 둘로 나눠 줘 / 랭킹 구역을 따로 만들어 줘"></textarea><button class="btn primary" id="d-send" style="flex:none">이대로 다시 만들기</button></div>
   <header>
     <div class="t"><h1 id="h-title">흐름도</h1><p id="h-prof"></p></div>
     <div class="prog"><div class="top"><b id="h-count"></b> 노드 이해함</div><div class="bar" id="h-bar"></div><div class="legend" id="h-leg"></div></div>
@@ -164,7 +273,7 @@ aside.panel.wide{width:640px}
     <nav aria-label="구역과 노드">
       <label class="search">노드 찾기<input type="search" id="q" placeholder="이름으로 찾기"></label>
       <ul id="tree"></ul>
-      <div class="foot"><button id="open-erd" class="hidden">데이터 구조 (ERD)</button></div>
+      <div class="foot"><button id="open-erd" class="hidden">데이터 구조 (ERD)</button><button id="open-start" class="hidden" style="color:var(--muted);font-weight:500">학습 프로필 · 설정</button></div>
     </nav>
     <div class="center">
       <div class="toolbar">
@@ -563,11 +672,11 @@ function renderPanel(){
     const ev = ck.length ? `<p class="ev${badC.length ? " bad" : ""}">${badC.length ? `근거 코드 줄 ${badC.length}곳을 확인하지 못했어요` : `✓ 근거 코드 줄 ${okN}곳 모두 실제로 있음`}</p>${badC.length ? `<ul class="evbad">${badC.map(c => `<li><code>${esc(c.ref)}</code> ${esc(c.reason)}</li>`).join("")}</ul>` : ""}` : "";
     h += `<div class="md">${md(pg.rest).replace(/<h2>근거<\/h2>/, `<h2>근거</h2>${ev}`)}</div>`;
   } else if (n.status === "done" && !pg0.job){
-    h += `<div class="note">${LIVE ? "정리 페이지가 아직 없어요." : "정리 페이지가 아직 없어요. 감시 프로그램을 켜면 자동으로 만들어져요."}</div>`;
+    h += `<div class="note">${S.draft ? "아직 초안이에요. 「이대로 시작」을 누르면 정리 세션이 이 노드의 정리 페이지를 만들어요." : LIVE ? "정리 페이지가 아직 없어요." : "정리 페이지가 아직 없어요. 감시 프로그램을 켜면 자동으로 만들어져요."}</div>`;
   }
   if (!pg && (n.what || n.why)) h += `<div class="facts">${n.what ? `<div><b>무엇을 했나</b>${esc(n.what)}</div>` : ""}${n.why ? `<div><b>왜</b>${esc(n.why)}</div>` : ""}</div>`;
   h += `</div>`;
-  if (n.status === "done" && LIVE) h += `<div class="pfoot">${s === "ok" ? `<button class="btn grow" id="p-un">다시 안개로</button>` : `<button class="btn light" id="p-ok">이해했어요</button>`}<button class="btn" id="p-next">다음 노드</button></div>`;
+  if (n.status === "done" && LIVE && !S.draft) h += `<div class="pfoot">${s === "ok" ? `<button class="btn grow" id="p-un">다시 안개로</button>` : `<button class="btn light" id="p-ok">이해했어요</button>`}<button class="btn" id="p-next">다음 노드</button></div>`;
   p.innerHTML = h;
   if (ownsTables) p.classList.add("wide");
   p.querySelector(".pscroll").scrollTop = keep || 0;
@@ -589,7 +698,7 @@ async function setUnderstood(id, value){
 /* ---------------- 머리말 · 목록 ---------------- */
 function renderHeader(){
   $("h-title").textContent = S.flow.title || "흐름도";
-  $("h-prof").textContent = `학습 프로필 ${S.profile}` + (S.flow.updated ? ` · 갱신 ${S.flow.updated.replace("T", " ").slice(0, 16)}` : "");
+  $("h-prof").textContent = (S.draft ? "초안 · " : "") + (S.profile_line ? `목표: ${S.profile_line}` : `학습 프로필 ${S.profile}`) + (S.flow.updated ? ` · 갱신 ${S.flow.updated.replace("T", " ").slice(0, 16)}` : "");
   const order = {ok:0, fog:1, sum:2, cur:3, todo:4};
   const st = F.nodes.map(vstat).sort((a,b) => order[a]-order[b]);
   const cnt = k => st.filter(x => x === k).length;
@@ -637,6 +746,7 @@ function saveHash(){
   history.replaceState(null, "", "#" + h.toString());
 }
 function render(){
+  if (renderStage()) return;
   if (!S.flow){ renderBlank(); return; }
   F = derive();
   if (ST.sel && !F.byId[ST.sel]) ST.sel = null;
@@ -683,10 +793,143 @@ $("mmap").addEventListener("click", ev => { const r = $("mmap").getBoundingClien
   c.scrollLeft = ((ev.clientX - r.left - 10) / 200 * FULL.W) * ST.zoom - c.clientWidth/2; c.scrollTop = ((ev.clientY - r.top - 10) / 130 * FULL.H) * ST.zoom - c.clientHeight/2; });
 window.addEventListener("resize", () => S && S.flow && render());
 
+
+/* ---------------- 시작 화면 · 흐름도 만드는 중 · 초안 확인 ---------------- */
+const TOPICS = ["화면 흐름", "서버 구조", "DB 설계", "API 주고받기", "로그인 · 보안", "실시간 통신", "게임 루프 · 물리", "상태 관리", "배포 · 인프라", "테스트", "외부 서비스 연동", "성능"];
+const MODELS = {claude: ["opus", "sonnet", "haiku"], codex: []};
+const FORM = {deep: [], light: [], length: "보통", analogy: "쓴다", code: "꼭 필요한 줄만", agent: "claude", model: "", edit: false, filled: false};
+let buildTick = null, buildStart = 0;
+
+function renderStage(){
+  const su = S && S.setup;
+  const startOn = su && (su.stage === "setup" || FORM.edit);
+  const building = su && (su.stage === "analyzing" || su.stage === "failed");
+  $("start").classList.toggle("hidden", !startOn);
+  $("app").classList.toggle("hidden", !!startOn || (building && !S.flow));
+  $("building").classList.toggle("hidden", !building || !!startOn);
+  $("draftbar").classList.toggle("hidden", !(su && su.stage === "draft") || !!startOn);
+  if (!(su && su.stage === "draft")) $("redo").classList.add("hidden");
+  $("open-start").classList.toggle("hidden", !(su && su.decided && su.stage !== "setup"));
+  if (startOn){ fillForm(su); return true; }
+  if (building) renderBuilding(su);
+  else if (buildTick){ clearInterval(buildTick); buildTick = null; }
+  if (su && su.stage === "draft") renderDraftbar(su);
+  return building && !S.flow;
+}
+
+function chipsHTML(list, picked){
+  const all = [...new Set([...TOPICS, ...picked])];
+  return all.map(t => `<button class="chip" aria-pressed="${picked.includes(t)}" data-t="${esc(t)}">${esc(t)}</button>`).join("") + `<input class="chipadd" placeholder="+ 직접 추가" aria-label="직접 추가">`;
+}
+function fillForm(su){
+  if (!FORM.filled || FORM.decided !== su.decided){   // 처음 한 번만 채운다 (입력 중에 덮어쓰지 않게)
+    FORM.filled = true; FORM.decided = su.decided;
+    const p = su.profile || {};
+    Object.assign(FORM, {deep: p.deep || [], light: p.light || [], length: p.length || "보통", analogy: p.analogy || "쓴다", code: p.code || "꼭 필요한 줄만", agent: su.agent || "claude", model: su.model || ""});
+    $("f-goal").value = p.goal || ""; $("f-know").value = p.known || "";
+    $("f-root").value = su.root; $("f-state").value = su.default_out;
+    const sc = su.scan, mode = {A: "A. 기획에서 (노드는 모두 예정)", B: "B. 기획 + 코드 대조", C: "C. 코드 분석 (노드는 모두 완료)"}[sc.mode];
+    $("f-found").innerHTML = `<b>${esc(su.name)}</b><span>기획 문서 ${sc.doc_count}개 · 코드 파일 ${sc.code_files.toLocaleString()}개 (약 ${sc.code_lines.toLocaleString()}줄)</span>`
+      + (sc.docs.length ? `<small>${sc.docs.slice(0, 5).map(esc).join(" · ")}${sc.doc_count > 5 ? ` 외 ${sc.doc_count - 5}개` : ""}</small>` : "")
+      + `<span>만드는 방법: ${mode} · 흐름도 만들기 약 ${sc.minutes}분</span>`;
+    $("where-pick").classList.toggle("hidden", su.decided); $("where-fixed").classList.toggle("hidden", !su.decided);
+    $("f-state-fixed").value = su.state_dir; $("n-where").className = su.decided ? "num done" : "num"; $("n-where").textContent = su.decided ? "✓" : "2";
+    $("st-h1").textContent = FORM.edit ? "학습 프로필 · 설정" : "새 흐름도 시작";
+    $("st-lead").textContent = FORM.edit ? "바꾼 내용은 다음에 만드는 정리 페이지부터 반영돼요. 이미 만든 페이지는 노드 내용이 바뀔 때 다시 만들어져요." : "여기서 정한 내용은 정리 세션에 그대로 넘어가, 노드마다 정리 페이지를 내 수준에 맞춰 씁니다.";
+    $("go").textContent = FORM.edit ? "저장" : "흐름도 만들기";
+    $("st-back").classList.toggle("hidden", !FORM.edit);
+    $("st-err").classList.add("hidden");
+  }
+  const agents = su.agents || {};
+  $("f-agent-note").textContent = su.custom_cmd ? "지금은 --agent-cmd로 정한 명령이 정리 세션으로 돌아요." : Object.entries(agents).filter(([, ok]) => !ok).map(([k]) => `${k} 명령을 찾지 못했어요 (설치 전에는 고를 수 없어요)`).join(" · ");
+  drawForm();
+}
+function drawForm(){
+  $("f-deep").innerHTML = chipsHTML(TOPICS, FORM.deep); $("f-light").innerHTML = chipsHTML(TOPICS, FORM.light);
+  document.querySelectorAll("#start .seg[data-k]").forEach(seg => { const k = seg.dataset.k;
+    if (k === "model"){ seg.innerHTML = ["", ...(MODELS[FORM.agent] || [])].map(m => `<button data-m="${m}" aria-pressed="${FORM.model === m}">${m || "기본값"}</button>`).join(""); return; }
+    seg.querySelectorAll("button").forEach(b => { const v = b.dataset.a || b.textContent; b.setAttribute("aria-pressed", FORM[k] === v);
+      if (k === "agent") b.disabled = !S.setup.custom_cmd && S.setup.agents && S.setup.agents[v] === false; }); });
+  $("f-model").value = (MODELS[FORM.agent] || []).includes(FORM.model) || !FORM.model ? "" : FORM.model;
+  const out = document.querySelector("input[name=where]:checked").value === "out";
+  $("f-state").classList.toggle("hidden", !out); $("gi-l").classList.toggle("hidden", out);
+  drawPrompt();
+}
+function profileOf(){ return {goal: $("f-goal").value.trim(), deep: FORM.deep, light: FORM.light, known: $("f-know").value.trim(), length: FORM.length, analogy: FORM.analogy, code: FORM.code}; }
+function drawPrompt(){
+  const p = profileOf(), none = "(비어 있음)";
+  $("prompt").innerHTML = `<span class="k">## 목표</span>\n${esc(p.goal || none)}\n\n<span class="k">## 깊게 알고 싶은 것</span>\n${esc(p.deep.join(", ") || none)}\n\n<span class="k">## 간단히만 알면 되는 것</span>\n${esc(p.light.join(", ") || none)}\n\n<span class="k">## 이미 아는 것</span>\n${esc(p.known || none)}\n\n<span class="k">## 설명 방식</span>\n- 길이: ${esc(p.length)}\n- 비유: ${esc(p.analogy)}\n- 코드 인용: ${esc(p.code)}\n- DB를 다루는 노드는 표 구조(ERD)를 함께 설명\n\n<span class="k"># 정리 세션</span>\n<span class="n">${FORM.agent === "codex" ? "codex exec" : "claude -p"}${FORM.model ? " · " + esc(FORM.model) : " · 기본 모델"}</span> · 읽기 전용`;
+}
+$("start").addEventListener("click", ev => {
+  const chip = ev.target.closest(".chip");
+  if (chip){ const box = chip.parentElement.id === "f-deep" ? "deep" : "light", other = box === "deep" ? "light" : "deep", t = chip.dataset.t;
+    FORM[box] = FORM[box].includes(t) ? FORM[box].filter(x => x !== t) : [...FORM[box], t]; FORM[other] = FORM[other].filter(x => x !== t); drawForm(); return; }
+  const b = ev.target.closest(".seg[data-k] button");
+  if (b){ const k = b.parentElement.dataset.k;
+    if (k === "model") FORM.model = b.dataset.m; else if (k === "agent"){ FORM.agent = b.dataset.a; FORM.model = ""; } else FORM[k] = b.textContent;
+    drawForm(); }
+});
+$("start").addEventListener("keydown", ev => {
+  if (ev.target.classList.contains("chipadd") && ev.key === "Enter" && ev.target.value.trim()){
+    const box = ev.target.parentElement.id === "f-deep" ? "deep" : "light", t = ev.target.value.trim().slice(0, 40);
+    if (!FORM[box].includes(t)) FORM[box].push(t); FORM[box === "deep" ? "light" : "deep"] = FORM[box === "deep" ? "light" : "deep"].filter(x => x !== t); drawForm();
+    document.querySelector(`#f-${box} .chipadd`).focus(); }
+});
+$("start").addEventListener("input", ev => { if (ev.target.id === "f-model") FORM.model = ev.target.value.trim(); if (ev.target.id === "f-model") document.querySelectorAll("#f-models button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === FORM.model)); drawPrompt(); });
+$("start").addEventListener("change", ev => { if (ev.target.name === "where") drawForm(); });
+async function post(path, body){
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  let data = {}; try { data = await r.json(); } catch {}
+  if (!r.ok) throw new Error(data.error || `요청 실패 (${r.status})`);
+  return data;
+}
+$("go").onclick = async () => {
+  const err = $("st-err"); err.classList.add("hidden");
+  const where = document.querySelector("input[name=where]:checked").value;
+  const body = {where, state_dir: $("f-state").value.trim(), gitignore: $("f-gi").checked, profile: profileOf(), agent: FORM.agent, model: FORM.model, build: !FORM.edit};
+  $("go").disabled = true;
+  try { await post(FORM.edit ? "/api/profile" : "/api/setup", body);
+    if (FORM.edit){ FORM.edit = false; FORM.filled = false; toast("학습 프로필을 저장했어요. 다음 정리 페이지부터 반영돼요"); }
+    await poll(true);
+  } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
+  finally { $("go").disabled = false; }
+};
+$("st-back").onclick = () => { FORM.edit = false; FORM.filled = false; render(); };
+$("open-start").onclick = () => { FORM.edit = true; FORM.filled = false; render(); };
+
+function renderBuilding(su){
+  const a = su.analysis || {}, bad = su.stage === "failed";
+  if (!bad && a.elapsed !== undefined && !buildTick){ buildStart = Date.now() - a.elapsed * 1000; buildTick = setInterval(() => renderBuilding(S.setup), 1000); }
+  if (bad && buildTick){ clearInterval(buildTick); buildTick = null; }
+  const sec = Math.max(0, Math.round((Date.now() - buildStart) / 1000)), mmss = `${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`;
+  const sc = su.scan;
+  $("b-h2").textContent = bad ? "흐름도를 만들지 못했어요" : a.note ? "고친 내용으로 다시 만드는 중" : "흐름도를 만드는 중";
+  $("b-steps").innerHTML = [
+    ["done", `프로젝트 살펴보기 — 기획 문서 ${sc.doc_count}개 · 코드 약 ${sc.code_lines.toLocaleString()}줄`],
+    [bad ? "bad" : "on", `분석 세션이 기획 문서와 코드를 읽고 노드 · 연결을 나누는 중 <small>${bad ? "" : `${mmss} · 보통 ${sc.minutes}분쯤`}</small>`],
+    [bad ? "" : "", "형식 검사 · 근거 줄 확인"],
+    ["", "초안을 화면에서 확인"]].map(([c, t]) => `<div class="bstep ${c}">${t}</div>`).join("");
+  $("b-note").textContent = bad ? "" : `${a.agent === "codex" ? "codex exec" : "claude -p"}${a.model ? " · " + a.model : ""} 로 실행 중이에요. 이 창을 닫아도 감시 프로그램이 계속 만들어요.`;
+  $("b-err").textContent = bad ? a.error : ""; $("b-err").classList.toggle("hidden", !bad);
+  $("b-btns").classList.toggle("hidden", !bad);
+}
+$("b-retry").onclick = () => post("/api/draft", {action: "retry"}).then(() => poll(true)).catch(e => toast(e.message));
+$("b-back").onclick = () => post("/api/draft", {action: "back"}).then(() => poll(true)).catch(e => toast(e.message));
+
+function renderDraftbar(su){
+  const ns = S.flow.nodes, done = ns.filter(n => n.status === "done").length, ev = su.draft_evidence || {ok: 0, total: 0};
+  $("d-text").innerHTML = `<b>흐름도 초안</b>이에요. 노드 ${ns.length}개 · 연결 ${S.flow.edges.length}개` + (ev.total ? ` · 근거 줄 ${ev.ok}/${ev.total}곳 확인` : "")
+    + `. 노드를 눌러 살펴보고 맞으면 「이대로 시작」을 눌러 주세요.` + (done ? ` 시작하면 완료 노드 ${done}개를 정리 세션이 하나씩 정리해요 (그만큼 비용이 들어요).` : "");
+}
+$("d-accept").onclick = async () => { $("d-accept").disabled = true; try { await post("/api/draft", {action: "accept"}); toast("흐름도를 시작했어요"); await poll(true); } catch (e) { toast(e.message); } finally { $("d-accept").disabled = false; } };
+$("d-redo").onclick = () => { $("redo").classList.toggle("hidden"); $("d-note").focus(); };
+$("d-send").onclick = async () => { const note = $("d-note").value.trim(); if (!note){ $("d-note").focus(); return; }
+  try { await post("/api/draft", {action: "redo", note}); $("d-note").value = ""; $("redo").classList.add("hidden"); await poll(true); } catch (e) { toast(e.message); } };
+
 /* ---------------- 실시간: 감시 프로그램에 1초마다 묻는다 ---------------- */
 function announce(prev){
   // 바뀐 것을 짧게 알린다: 작업 시작 · 정리 페이지 붙음 · 정리 실패
-  if (!prev || !prev.flow || !S.flow) return;
+  if (!prev || !prev.flow || !S.flow || S.draft || prev.draft) return;
   const was = Object.fromEntries(prev.flow.nodes.map(n => [n.id, n]));
   for (const n of S.flow.nodes){ const o = was[n.id]; if (!o) continue;
     const pp = prev.pages[n.id] || {}, np = S.pages[n.id] || {};
