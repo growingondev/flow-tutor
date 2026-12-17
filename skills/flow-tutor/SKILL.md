@@ -27,24 +27,30 @@ description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만�
      flow-tutor watch      # 이 프로젝트 폴더에서. 명령이 없으면: python3 <스킬>/scripts/flow_tutor.py watch
      ```
      브라우저 시작 화면에서 「흐름도 만들기」 → 초안 확인 → 「이대로 시작」까지 하면 `flow.json`이 생긴다.
-2. 흐름도의 노드 목록을 훑어보고, 지금 할 작업이 어느 노드인지 사용자에게 한 줄로 알린다.
+2. `flow-tutor list`로 노드 목록(id · 상태 · 이름)을 보고, 지금 할 작업이 어느 노드인지 사용자에게 한 줄로 알린다.
+   `flow.json`을 통째로 읽지 않는다 (토큰을 아끼려고). 연결이 궁금하면 `list --edges`, 노드 하나는 `flow-tutor show <id>`.
 
 브라우저를 쓸 수 없어 사용자가 대화로 흐름도를 만들어 달라고 하면 `references/analyze.md`를 따라 개발 세션이 직접 만든다 (노드 목록을 보여 주고 확인받은 뒤 `flow.json`을 쓰고 `check`).
 
 ## 2. 개발하는 동안
 
-- **작업을 시작할 때**: 그 기능에 해당하는 노드를 `status: "current"`로, 맨 위 `current`도 같은 id로 바꾼다. `current`는 한 번에 하나뿐이다.
+진행 기록은 **명령으로** 한다. 명령이 `flow.json`을 고치고 형식 · 근거 줄 · 시각까지 확인하므로 파일을 직접 열지 않는다.
+(명령이 없으면 `flow-tutor` 자리에 `python3 <스킬>/scripts/flow_tutor.py`)
+
+- **작업을 시작할 때**: `flow-tutor start <id>` — 그 노드가 current가 된다 (current는 하나뿐. 끝나지 않은 채 밀려난 노드는 todo로 돌아간다)
 - **노드를 끝냈을 때** (기능 하나가 동작하는 단위. 줄 하나 고칠 때마다 아님):
-  - `status: "done"`
-  - `what`: 무엇을 했나 (한두 문장, 사실만)
-  - `why`: 왜 그렇게 했나 (한두 문장)
-  - `evidence`: 핵심 코드 위치 `{file, lines, note}` — **직접 확인한 줄만**. 프로젝트 루트 기준 상대경로
-  - DB 표를 만들거나 바꿨으면 그 표를 맡은 노드의 `tables`, 표를 읽고 쓰는 노드의 `uses_tables`도 고친다 (화면의 ERD가 이것으로 그려진다)
-  - 맨 위 `current`는 다음 작업 노드로, 없으면 `null`
-  - `updated`를 지금 시각으로 — 짐작하지 말고 셸에서 `date +%Y-%m-%dT%H:%M:%S%z`로 확인한다. 확인할 수 없으면 이 칸을 지운다
-- 고친 뒤에는 `flow-tutor check`로 형식을 확인한다. 오류가 나면 바로 고친다.
+  ```bash
+  flow-tutor done <id> --what "무엇을 했나 (한두 문장, 사실만)" --why "왜 그렇게 했나 (한두 문장)" \
+    -e "src/a.py:22-36:핵심 함수" -e "src/b.py:10-18:호출하는 곳" [--next <다음 id>]
+  ```
+  - `-e`: 근거 코드 `파일:줄` 또는 `파일:시작-끝:설명`, 프로젝트 루트 기준 상대경로. **직접 확인한 줄만**. 줄이 파일에 없으면 저장하지 않고 알려 준다
+  - `--next`가 없으면 current가 비워진다
+  - 오류가 나면 메시지대로 고쳐 다시 실행한다
 - 끝난 노드의 정리 페이지는 감시 프로그램이 정리 세션을 불러 **자동으로** 만든다. 개발 세션은 설명을 쓰지 않는다.
-- 이미 끝난 노드를 다시 고치면 `what`·`why`·`evidence`를 고쳐 둔다. 내용이 바뀌면 정리 페이지도 자동으로 다시 만들어진다.
+- 이미 끝난 노드를 다시 고치면 `flow-tutor done <id>`를 바뀐 칸만 다시 준다 (`-e`를 주면 근거를 통째로 바꾼다). 내용이 바뀌면 정리 페이지도 자동으로 다시 만들어진다.
+- **명령이 없는 일만 `flow.json`을 직접 고친다**: DB 표(`tables` · `uses_tables`), 노드 · 연결 추가처럼 구조가 바뀔 때. 형식은 `references/flow-schema.md`, 고친 뒤 `flow-tutor check`
+  - DB 표를 만들거나 바꿨으면 그 표를 맡은 노드의 `tables`, 표를 읽고 쓰는 노드의 `uses_tables`도 고친다 (화면의 ERD가 이것으로 그려진다)
+  - 직접 고칠 때 `updated`는 짐작하지 말고 셸 `date +%Y-%m-%dT%H:%M:%S%z`로 확인한다. 확인할 수 없으면 이 칸을 지운다
 
 ## 3. 기획이 바뀔 때
 - 노드 추가·이름 변경은 바로 반영하고 한 줄로 알린다. 구역(`areas`)이 있으면 새 노드에도 `area`를 붙인다.
@@ -53,7 +59,7 @@ description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만�
 
 ## 꼭 지킬 것
 - 개발 세션은 상태 폴더의 `flow.json` 말고 다른 파일을 쓰지 않는다 (`profile.md` · `config.json` · `pages/` · `state.json`은 감시 프로그램 몫).
-- 흐름도 갱신은 개발을 방해하지 않을 만큼만: 노드 시작·끝에서 한 번씩.
+- 흐름도 갱신은 개발을 방해하지 않을 만큼만: 노드 시작·끝에서 명령 한 번씩.
 - 근거 없는 내용은 쓰지 않는다. 확인하지 못한 것은 "확인하지 않음"이라고 쓴다.
 
 ## 참고 파일
@@ -61,5 +67,5 @@ description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만�
 - `references/analyze.md` — 흐름도 만들기 규칙 (분석 세션이 따른다. 대화로 만들 때도 같음)
 - `references/summarizer.md` — 정리 세션 규칙
 - `references/profile-template.md` — 학습 프로필 양식 (시작 화면이 채운다)
-- `scripts/flow_tutor.py` — `watch` · `check` · `render` · `init`
+- `scripts/flow_tutor.py` — `watch` · `check` · `list` · `show` · `start` · `done` · `usage` · `render` · `init`
 - `assets/viewer.html` — 시작 화면과 흐름도 화면
