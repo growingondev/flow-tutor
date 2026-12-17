@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# flow-tutor 스킬을 Claude Code와 Codex 사용자 스킬 폴더에 심볼릭 링크로 연결하고,
+# flow-tutor 스킬을 Claude Code · Codex · Antigravity 사용자 스킬 폴더에 심볼릭 링크로 연결하고,
 # 짧은 명령 `flow-tutor`를 ~/.local/bin 에 만든다. 저장소에서 고치면 바로 반영된다.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")" && pwd)"
 SRC="$REPO/skills/flow-tutor"
-for DIR in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
+# Antigravity(agy · 앱 공통)의 전역 스킬 폴더는 ~/.gemini/config/skills
+for DIR in "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.gemini/config/skills"; do
   mkdir -p "$DIR"
   if [ -e "$DIR/flow-tutor" ] && [ ! -L "$DIR/flow-tutor" ]; then
     echo "건너뜀: $DIR/flow-tutor 에 링크가 아닌 폴더가 이미 있음" >&2

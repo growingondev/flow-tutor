@@ -9,9 +9,9 @@ description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만�
 
 | 쪽 | 누가 | 쓰는 파일 |
 |---|---|---|
-| 개발 세션 | 이 에이전트 (Claude Code 또는 Codex) | 상태 폴더의 `flow.json` **만** |
+| 개발 세션 | 이 에이전트 (Claude Code · Codex · Antigravity) | 상태 폴더의 `flow.json` **만** |
 | 감시 프로그램 | `flow-tutor watch` (AI 아님) | 시작 화면 설정(`config.json` · `profile.md`), 흐름도 초안, `pages/`, `state.json` |
-| 분석 · 정리 세션 | 감시 프로그램이 `claude -p` · `codex exec`로 실행 (읽기 전용) | 없음 (출력만) |
+| 분석 · 정리 세션 | 감시 프로그램이 `claude -p` · `codex exec` · `agy --print`로 실행 (읽기 전용) | 없음 (출력만) |
 
 **흐름도는 감시 프로그램의 시작 화면에서 만든다.** 사용자가 `flow-tutor watch`를 켜면 브라우저에 시작 화면이 열리고, 상태 폴더 위치 · 학습 프로필 · 정리 세션과 모델을 고른 뒤 「흐름도 만들기」를 누르면 분석 세션이 초안을 만든다. 사용자가 화면에서 확인하면 `flow.json`이 된다. 개발 세션은 그 뒤 **진행을 기록하는 일만** 한다.
 

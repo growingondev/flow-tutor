@@ -10,7 +10,7 @@
 <!-- dev -->
 <rect x="150" y="167" width="400" height="76" rx="10" fill="#e8f1fb" stroke="#2f6fb5" stroke-width="2"/>
 <text x="350" y="198" text-anchor="middle" font-size="18" font-weight="700" fill="#1f2328">① 개발 세션 (AI)</text>
-<text x="350" y="224" text-anchor="middle" font-size="15" fill="#374151">Claude Code 또는 Codex · 개발만 한다</text>
+<text x="350" y="224" text-anchor="middle" font-size="15" fill="#374151">Claude Code · Codex · Antigravity · 개발만 한다</text>
 <path d="M350,243 L350,285" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
 <text x="362" y="270" font-size="15" fill="#555">"이 노드 작업 중 / 완료" 기록</text>
 <!-- status file -->
@@ -33,7 +33,7 @@
 <!-- learn -->
 <rect x="60" y="584" width="340" height="96" rx="10" fill="#eaf6ee" stroke="#2f855a" stroke-width="2"/>
 <text x="230" y="615" text-anchor="middle" font-size="18" font-weight="700" fill="#1f2328">③ 정리 세션 (AI)</text>
-<text x="230" y="641" text-anchor="middle" font-size="15" fill="#374151">claude -p / codex exec 로 실행</text>
+<text x="230" y="641" text-anchor="middle" font-size="15" fill="#374151">claude -p / codex exec / agy 로 실행</text>
 <text x="230" y="664" text-anchor="middle" font-size="15" fill="#374151">코드를 읽고 프로필 맞춤 정리</text>
 <path d="M230,680 L230,722" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
 <!-- pages -->

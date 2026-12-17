@@ -5,7 +5,7 @@
   - 흐름도가 없으면 브라우저에 시작 화면을 띄우고, 고른 설정으로 분석 세션을 실행해 흐름도 초안을 만든다
     (초안은 화면에서 확인받은 뒤에 flow.json 이 된다)
   - 개발 세션이 쓰는 flow.json 을 지켜본다
-  - 노드가 done 이 되면 정리 세션(claude -p / codex exec)을 읽기 전용으로 실행하고,
+  - 노드가 done 이 되면 정리 세션(claude -p / codex exec / agy --print)을 읽기 전용으로 실행하고,
     출력된 정리 페이지를 상태 폴더(<위치>/<프로젝트 이름>-data/)의 pages/<노드 id>.md 로 저장한다
   - 정리 페이지의 근거 코드(`파일:줄`)가 실제로 있는지 검사한다
   - 흐름도 화면을 로컬 서버(127.0.0.1)로 띄우고 실시간으로 갱신한다
@@ -21,7 +21,7 @@
 사용법
   python3 flow_tutor.py init  [--root 프로젝트]
   python3 flow_tutor.py check [--root 프로젝트]
-  python3 flow_tutor.py watch [--root 프로젝트] [--agent claude|codex] [--model 모델]
+  python3 flow_tutor.py watch [--root 프로젝트] [--agent claude|codex|antigravity] [--model 모델]
                               [--agent-cmd "명령"] [--port 8765] [--once] [--no-open]
   python3 flow_tutor.py render [--root 프로젝트] [--out 파일]
 
@@ -41,6 +41,7 @@ import shlex
 import shutil
 import socket
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -70,8 +71,14 @@ AGENT_CMDS = {
         "--disallowedTools", "Edit", "Write", "NotebookEdit", "Bash",
     ],
     "codex": ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"],
+    # Antigravity CLI: 프롬프트를 표준 입력으로 받지 않고 --print 인자로 받는다.
+    # 실행 폴더는 빈 임시 폴더로 하고, 프로젝트는 read_file 로만 허용해 OS 샌드박스에서 읽기 전용으로 붙인다.
+    # 설정은 --settings 로 이번 실행에만 준다 (사용자 settings.json 은 건드리지 않음). → run_agent()
+    "antigravity": ["agy", "--sandbox", "--disable-slash-commands"],
 }
-MODEL_FLAG = {"claude": "--model", "codex": "-m"}
+MODEL_FLAG = {"claude": "--model", "codex": "-m", "antigravity": "--model"}
+AGENT_LABEL = {"claude": "claude -p", "codex": "codex exec", "antigravity": "agy --print"}
+AGY_PROMPT_ARG_MAX = 100_000   # 이보다 긴 프롬프트는 임시 폴더의 파일로 넘긴다
 
 # 상태 폴더 찾기에서 보지 않는 폴더 (외부 패키지 · 빌드 결과 · 엔진 캐시)
 SKIP_DIRS = {".git", "node_modules", "Library", "Temp", "Logs", "obj", "bin", "dist", "build", "vendor", "Packages",
@@ -610,6 +617,44 @@ def agent_command(args) -> list[str]:
     return cmd
 
 
+def agy_settings(root: Path) -> str:
+    """Antigravity 정리·분석 세션 권한: 프로젝트 읽기만, 쓰기 · 웹 · MCP 는 막는다 (Deny > Allow)."""
+    return json.dumps({
+        "enableTerminalSandbox": True,
+        "toolPermission": "proceed-in-sandbox",
+        "permissions": {
+            "allow": [f"read_file({root})"],
+            "deny": ["write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "mcp(*)"],
+        },
+    }, ensure_ascii=False)
+
+
+def run_agent(args, prompt: str, root: Path, timeout: int) -> tuple[subprocess.CompletedProcess, str]:
+    """정리 · 분석 세션을 한 번 실행한다. (결과, 로그에 적을 명령 줄)을 돌려준다.
+    FileNotFoundError · TimeoutExpired 는 부른 쪽이 처리한다."""
+    cmd = agent_command(args)
+    if args.agent_cmd or args.agent != "antigravity":
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=root, timeout=timeout)
+        return proc, shlex.join(cmd)
+    tmp = Path(tempfile.mkdtemp(prefix="flow-tutor-agy-"))
+    try:
+        head = (f"# 프로젝트 폴더 (읽기 전용)\n{root}\n"
+                "지금 실행 폴더는 빈 임시 폴더다. 코드는 위 프로젝트 폴더에서 읽는다. "
+                "출력에 적는 파일 경로는 모두 프로젝트 폴더 기준 상대 경로로 적는다.\n\n")
+        text = head + prompt
+        if len(text.encode("utf-8")) > AGY_PROMPT_ARG_MAX:
+            (tmp / "prompt.md").write_text(text, encoding="utf-8")
+            text = (f"{tmp / 'prompt.md'} 파일을 끝까지 읽고 그 안의 지시를 그대로 따른다. "
+                    "최종 출력 형식도 그 파일에 적힌 대로 한다.")
+        full = cmd + ["--settings", agy_settings(root), "--print", text]
+        shown = shlex.join(cmd + ["--settings", "<읽기 전용 설정>", "--print", f"<프롬프트 {len(text)}자>"])
+        proc = subprocess.run(full, capture_output=True, text=True, cwd=tmp, timeout=timeout,
+                              stdin=subprocess.DEVNULL)
+        return proc, shown
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def extract_page(stdout: str) -> str | None:
     text = stdout.strip()
     # 코드 블록으로 감싸 출력한 경우 벗긴다
@@ -639,15 +684,14 @@ def run_job(store: Store, args, nid: str) -> None:
         store.state["jobs"][nid] = {"status": "running", "fingerprint": fp, "started": now()}
         store.save_state()
     cmd = agent_command(args)
-    log(f"정리 시작: {nid} ({' '.join(cmd[:2])})")
+    log(f"정리 시작: {nid} ({AGENT_LABEL.get(args.agent, cmd[0]) if not args.agent_cmd else cmd[0]})")
     store.logs_dir.mkdir(parents=True, exist_ok=True)
     error = None
     page = None
     try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-                              cwd=store.root, timeout=args.timeout)
+        proc, shown = run_agent(args, prompt, store.root, args.timeout)
         (store.logs_dir / f"{nid}.log").write_text(
-            f"$ {shlex.join(cmd)}\n[exit {proc.returncode}]\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}",
+            f"$ {shown}\n[exit {proc.returncode}]\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}",
             encoding="utf-8")
         if proc.returncode != 0:
             last = (proc.stderr.strip().splitlines() or [""])[-1][:200]
@@ -871,7 +915,7 @@ class Controller:
     def _apply_choice(self, data: dict) -> str | None:
         agent = data.get("agent")
         if agent not in AGENT_CMDS:
-            return "정리 세션은 claude 또는 codex 중 하나"
+            return "정리 세션은 claude · codex · antigravity 중 하나"
         model = str(data.get("model") or "").strip()
         if model and not re.match(r"^[A-Za-z0-9._:\-\[\]]{1,60}$", model):
             return "모델 이름에 쓸 수 없는 글자가 있음"
@@ -989,15 +1033,14 @@ class Controller:
         st, args = self.store, self.args
         cmd = agent_command(args)
         st.logs_dir.mkdir(parents=True, exist_ok=True)
-        log(f"흐름도 만들기 시작 ({' '.join(cmd[:2])}) — 코드 약 {self.scan['code_lines']}줄, {self.scan['minutes']}분쯤 걸릴 수 있음")
+        log(f"흐름도 만들기 시작 ({AGENT_LABEL.get(args.agent, cmd[0]) if not args.agent_cmd else cmd[0]}) — 코드 약 {self.scan['code_lines']}줄, {self.scan['minutes']}분쯤 걸릴 수 있음")
         errors: list[str] | None = None
         flow = None
         error = None
         for attempt in (1, 2):   # 형식 오류면 오류를 알려 주고 한 번 더
             prompt = build_analyze_prompt(st.root, self.scan, note, previous, errors)
             try:
-                proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-                                      cwd=st.root, timeout=args.analyze_timeout)
+                proc, shown = run_agent(args, prompt, st.root, args.analyze_timeout)
             except FileNotFoundError:
                 error = f"명령을 찾지 못함: {cmd[0]}"
                 break
@@ -1005,7 +1048,7 @@ class Controller:
                 error = f"{args.analyze_timeout}초 안에 끝나지 않음 (--analyze-timeout으로 늘릴 수 있음)"
                 break
             (st.logs_dir / f"analyze-{attempt}.log").write_text(
-                f"$ {shlex.join(cmd)}\n[exit {proc.returncode}]\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}",
+                f"$ {shown}\n[exit {proc.returncode}]\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}",
                 encoding="utf-8")
             if proc.returncode != 0:
                 last = (proc.stderr.strip().splitlines() or [""])[-1][:200]

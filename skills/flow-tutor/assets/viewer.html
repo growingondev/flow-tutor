@@ -255,7 +255,7 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
     </div></section>
     <section class="step"><span class="num">4</span><div class="body"><h2>정리는 누가 할까요</h2>
       <div class="segs">
-        <div class="segrow">세션<div class="seg" data-k="agent"><button data-a="claude">Claude</button><button data-a="codex">Codex</button></div></div>
+        <div class="segrow">세션<div class="seg" data-k="agent"><button data-a="claude">Claude</button><button data-a="codex">Codex</button><button data-a="antigravity">Antigravity</button></div></div>
         <div class="segrow">모델<div class="seg" data-k="model" id="f-models"></div><input class="inp mono" id="f-model" placeholder="직접 입력" style="width:180px;height:38px" aria-label="모델 직접 입력"></div>
       </div>
       <p class="hint" id="f-agent-note"></p>
@@ -832,7 +832,8 @@ window.addEventListener("resize", () => S && S.flow && render());
 
 /* ---------------- 시작 화면 · 흐름도 만드는 중 · 초안 확인 ---------------- */
 const TOPICS = ["화면 흐름", "서버 구조", "DB 설계", "API 주고받기", "로그인 · 보안", "실시간 통신", "게임 루프 · 물리", "상태 관리", "배포 · 인프라", "테스트", "외부 서비스 연동", "성능"];
-const MODELS = {claude: ["opus", "sonnet", "haiku"], codex: []};
+const MODELS = {claude: ["opus", "sonnet", "haiku"], codex: [], antigravity: []};
+const AGENT_RUN = {claude: "claude -p", codex: "codex exec", antigravity: "agy --print"};
 const FORM = {deep: [], light: [], length: "보통", analogy: "쓴다", code: "꼭 필요한 줄만", agent: "claude", model: "", edit: false, filled: false};
 let buildTick = null, buildStart = 0;
 
@@ -876,8 +877,6 @@ function fillForm(su){
     $("st-back").classList.toggle("hidden", !FORM.edit);
     $("st-err").classList.add("hidden");
   }
-  const agents = su.agents || {};
-  $("f-agent-note").textContent = su.custom_cmd ? "지금은 --agent-cmd로 정한 명령이 정리 세션으로 돌아요." : Object.entries(agents).filter(([, ok]) => !ok).map(([k]) => `${k} 명령을 찾지 못했어요 (설치 전에는 고를 수 없어요)`).join(" · ");
   drawForm();
 }
 function drawForm(){
@@ -886,6 +885,8 @@ function drawForm(){
     if (k === "model"){ seg.innerHTML = ["", ...(MODELS[FORM.agent] || [])].map(m => `<button data-m="${m}" aria-pressed="${FORM.model === m}">${m || "기본값"}</button>`).join(""); return; }
     seg.querySelectorAll("button").forEach(b => { const v = b.dataset.a || b.textContent; b.setAttribute("aria-pressed", FORM[k] === v);
       if (k === "agent") b.disabled = !S.setup.custom_cmd && S.setup.agents && S.setup.agents[v] === false; }); });
+  const agents = S.setup.agents || {};
+  $("f-agent-note").textContent = S.setup.custom_cmd ? "지금은 --agent-cmd로 정한 명령이 정리 세션으로 돌아요." : Object.entries(agents).filter(([, ok]) => !ok).map(([k]) => `${k} 명령을 찾지 못했어요 (설치 전에는 고를 수 없어요)`).concat(FORM.agent === "antigravity" ? ["Antigravity 모델 이름은 터미널에서 agy models 로 볼 수 있어요"] : []).join(" · ");
   $("f-model").value = (MODELS[FORM.agent] || []).includes(FORM.model) || !FORM.model ? "" : FORM.model;
   const out = document.querySelector("input[name=where]:checked").value === "out";
   $("f-state").classList.toggle("hidden", !out); $("gi-l").classList.toggle("hidden", out);
@@ -945,7 +946,7 @@ function renderBuilding(su){
     [bad ? "bad" : "on", `분석 세션이 기획 문서와 코드를 읽고 노드 · 연결을 나누는 중 <small>${bad ? "" : `${mmss} · 보통 ${sc.minutes}분쯤`}</small>`],
     [bad ? "" : "", "형식 검사 · 근거 줄 확인"],
     ["", "초안을 화면에서 확인"]].map(([c, t]) => `<div class="bstep ${c}">${t}</div>`).join("");
-  $("b-note").textContent = bad ? "" : `${a.agent === "codex" ? "codex exec" : "claude -p"}${a.model ? " · " + a.model : ""} 로 실행 중이에요. 이 창을 닫아도 감시 프로그램이 계속 만들어요.`;
+  $("b-note").textContent = bad ? "" : `${AGENT_RUN[a.agent] || a.agent}${a.model ? " · " + a.model : ""} 로 실행 중이에요. 이 창을 닫아도 감시 프로그램이 계속 만들어요.`;
   $("b-err").textContent = bad ? a.error : ""; $("b-err").classList.toggle("hidden", !bad);
   $("b-btns").classList.toggle("hidden", !bad);
 }
