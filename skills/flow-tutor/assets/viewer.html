@@ -36,6 +36,16 @@ header p{margin:0;font-size:13px;color:var(--muted)}
 .c-ok{background:var(--teal)} .c-fog{background:#33434A} .c-sum{background:var(--violet)} .c-cur{background:var(--neon);box-shadow:0 0 10px var(--neon)} .c-todo{border:1.5px dashed var(--todo)}
 .live{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap;background:none;border:0;padding:6px 8px;border-radius:8px}
 .live:hover{background:var(--raised)}
+.savebtn{position:relative;flex:none;height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.savebtn:hover{background:var(--raised)} .savebtn:active{transform:scale(.96)}
+.savebtn .dot{background:var(--neon)}
+#savedlg{border:0;padding:0;border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.5);width:min(520px,calc(100vw - 32px))}
+#savedlg::backdrop{background:rgba(5,9,11,.6)}
+#savedlg .box{padding:28px 28px 24px;display:flex;flex-direction:column;gap:12px}
+#savedlg h2{margin:0;font-size:19px;line-height:26px}
+#savedlg p{margin:0;font-size:14px;line-height:22px;color:var(--muted);text-wrap:pretty}
+#savedlg code{display:block;padding:10px 12px;border-radius:8px;background:var(--raised);font-size:13px;color:var(--text);word-break:break-all}
+#savedlg .btns{display:flex;gap:8px;margin-top:8px} #savedlg .btn{height:44px}
 .dot{width:8px;height:8px;border-radius:4px;flex:none;display:inline-block}
 .dot.cur{background:var(--neon);box-shadow:0 0 8px var(--neon);animation:pulse 1.6s ease-in-out infinite}
 .dot.ok{background:var(--teal)} .dot.fog{background:#4A5A61} .dot.sum{background:var(--violet)} .dot.todo{border:1.5px dashed var(--todo)} .dot.off{background:var(--bad)}
@@ -224,8 +234,8 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
     <section class="step"><span class="num" id="n-where">2</span><div class="body"><h2>정리 페이지를 어디에 둘까요</h2>
       <div id="where-pick">
         <div class="radios">
-          <label class="radio"><input type="radio" name="where" value="in" checked><span>프로젝트 안<small>.flow-tutor 폴더</small></span></label>
-          <label class="radio"><input type="radio" name="where" value="out"><span>프로젝트 밖<small>회사 저장소처럼 파일을 만들면 안 될 때</small></span></label>
+          <label class="radio"><input type="radio" name="where" value="in" checked><span>프로젝트 안<small>.flow-tutor 폴더 (안에 프로젝트이름.html 과 프로젝트이름-data/)</small></span></label>
+          <label class="radio"><input type="radio" name="where" value="out"><span>프로젝트 밖<small>회사 저장소처럼 파일을 만들면 안 될 때. 고른 폴더 안에 프로젝트이름.html 과 프로젝트이름-data/ 가 생겨요</small></span></label>
         </div>
         <label class="check" id="gi-l" style="margin-top:12px"><input type="checkbox" id="f-gi" checked>git에 올리지 않기 (폴더 안에 .gitignore를 둬요. 프로젝트의 .gitignore는 건드리지 않아요)</label>
         <input class="inp mono hidden" id="f-state" aria-label="정리 페이지를 둘 폴더" style="margin-top:12px">
@@ -260,6 +270,13 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
   </aside>
 </div>
 <div id="building" class="hidden" role="status"><div class="box"><h2 id="b-h2">흐름도를 만드는 중</h2><div id="b-steps"></div><p class="hint" id="b-note"></p><div class="err hidden" id="b-err"></div><div class="btns hidden" id="b-btns"><button class="btn primary" id="b-retry">다시 시도</button><button class="btn" id="b-back">설정으로</button></div></div></div>
+<dialog id="savedlg" aria-labelledby="sv-h"><form method="dialog" class="box">
+  <h2 id="sv-h">지금 상태로 저장할까요?</h2>
+  <p>흐름도 · 정리 페이지 · 이해 표시를 지금 모습 그대로 HTML 한 장에 담아요. 같은 이름의 파일이 있으면 덮어써요.</p>
+  <code id="sv-path"></code>
+  <p id="sv-last"></p>
+  <div class="btns"><button class="btn primary" id="sv-ok" value="ok">저장</button><button class="btn" value="cancel">취소</button></div>
+</form></dialog>
 <div id="app">
   <div id="banner" class="hidden"></div>
   <div id="draftbar" class="hidden"><div class="t" id="d-text"></div><button class="btn primary" id="d-accept" style="flex:none">이대로 시작</button><button class="btn" id="d-redo">다시 만들기</button></div>
@@ -268,6 +285,7 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
     <div class="t"><h1 id="h-title">흐름도</h1><p id="h-prof"></p></div>
     <div class="prog"><div class="top"><b id="h-count"></b> 노드 이해함</div><div class="bar" id="h-bar"></div><div class="legend" id="h-leg"></div></div>
     <button class="live" id="h-live"></button>
+    <button class="savebtn hidden" id="h-save" aria-haspopup="dialog">HTML로 저장</button>
   </header>
   <div class="main">
     <nav aria-label="구역과 노드">
@@ -711,9 +729,26 @@ function renderHeader(){
 let connected = true;
 function renderLive(){
   const cur = F && F.nodes.find(n => n.status === "current");
-  $("h-live").innerHTML = !LIVE ? `<span class="dot fog"></span>정지 화면` : !connected ? `<span class="dot off"></span>감시 프로그램과 연결 끊김` : cur ? `<span class="dot cur"></span>개발 세션이 ${esc(shortName(cur.label))} 작업 중` : `<span class="dot ok"></span>개발 세션 대기 중`;
+  $("h-live").innerHTML = !LIVE ? `<span class="dot fog"></span>${S.saved_at ? `저장본 · ${fmtTime(S.saved_at)}` : "정지 화면"}` : !connected ? `<span class="dot off"></span>감시 프로그램과 연결 끊김` : cur ? `<span class="dot cur"></span>개발 세션이 ${esc(shortName(cur.label))} 작업 중` : `<span class="dot ok"></span>개발 세션 대기 중`;
   $("h-live").onclick = () => cur && select(cur.id, true);
+  const sv = LIVE && S.save && S.flow && !S.draft;
+  $("h-save").classList.toggle("hidden", !sv);
+  if (sv){
+    $("h-save").innerHTML = `HTML로 저장${S.save.dirty ? `<span class="dot" aria-hidden="true"></span>` : ""}`;
+    $("h-save").title = S.save.dirty ? (S.save.at ? "마지막 저장 뒤 바뀐 내용이 있어요" : "아직 저장한 적이 없어요") : "저장본이 지금 상태와 같아요";
+  }
 }
+function fmtTime(iso){ const d = new Date(iso); return isNaN(d) ? iso : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }
+$("h-save").onclick = () => {
+  $("sv-path").textContent = S.save.path;
+  $("sv-last").textContent = S.save.at ? `마지막 저장: ${fmtTime(S.save.at)}${S.save.dirty ? " · 그 뒤로 바뀐 내용이 있어요" : " · 지금 상태와 같아요"}` : "아직 저장한 적이 없어요.";
+  $("savedlg").showModal();
+};
+$("savedlg").addEventListener("close", async () => {
+  if ($("savedlg").returnValue !== "ok") return;
+  try { await post("/api/save", {}); toast("HTML로 저장했어요"); poll(true); }
+  catch (e) { toast(`저장하지 못했어요: ${e.message}`); }
+});
 function renderTree(){
   const q = $("q").value.trim().toLowerCase();
   const groups = F.areas.length ? F.areas.map(a => ({id: a.id, name: a.name, area: true})) : F.lanes.map(l => ({id: l.id, name: l.name}));
@@ -959,7 +994,7 @@ if (location.hash.length > 1){
   else { ST.sel = raw; ST.picked = true; }
 }
 if (LIVE){ poll(); setInterval(poll, 1000); }
-else { S = EMBEDDED; showBanner(); render(); }
+else { S = EMBEDDED; if (S.project) document.title = `${S.project} · flow-tutor`; showBanner(); render(); }
 </script>
 </body>
 </html>

@@ -6,7 +6,7 @@
     (초안은 화면에서 확인받은 뒤에 flow.json 이 된다)
   - 개발 세션이 쓰는 flow.json 을 지켜본다
   - 노드가 done 이 되면 정리 세션(claude -p / codex exec)을 읽기 전용으로 실행하고,
-    출력된 정리 페이지를 .flow-tutor/pages/<노드 id>.md 로 저장한다
+    출력된 정리 페이지를 상태 폴더(<위치>/<프로젝트 이름>-data/)의 pages/<노드 id>.md 로 저장한다
   - 정리 페이지의 근거 코드(`파일:줄`)가 실제로 있는지 검사한다
   - 흐름도 화면을 로컬 서버(127.0.0.1)로 띄우고 실시간으로 갱신한다
 
@@ -25,7 +25,7 @@
                               [--agent-cmd "명령"] [--port 8765] [--once] [--no-open]
   python3 flow_tutor.py render [--root 프로젝트] [--out 파일]
 
-  모든 명령에 --state-dir <폴더>를 주면 .flow-tutor 대신 그 폴더를 상태 폴더로 쓴다
+  모든 명령에 --state-dir <폴더>를 주면 .flow-tutor 대신 그 폴더를 위치로 쓴다 (그 안에 <이름>.html · <이름>-data/)
   (프로젝트 저장소에 아무 파일도 만들면 안 될 때). 시작 화면에서 정한 위치는
   ~/.flow-tutor/projects.json 에 적어 두므로 다음부터는 붙이지 않아도 된다.
 """
@@ -39,6 +39,7 @@ import queue
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -293,6 +294,63 @@ def remember_state_dir(root: Path, state_dir: Path) -> None:
     os.replace(tmp, POINTERS)
 
 
+# 상태 폴더(사용자가 고른 위치) 안의 배치:
+#   <위치>/<프로젝트 이름>.html   — 「HTML로 저장」으로 덮어쓰는 보기 전용 화면
+#   <위치>/<프로젝트 이름>-data/  — flow.json · state.json · pages/ · logs/ · config.json · profile.md
+DATA_FILES = ("flow.json", "flow.draft.json", "state.json", "config.json", "profile.md")
+
+
+def data_dir_of(root: Path, place: Path) -> Path:
+    return place / f"{root.name}-data"
+
+
+def html_path_of(root: Path, place: Path) -> Path:
+    return place / f"{root.name}.html"
+
+
+def legacy_layout(place: Path) -> bool:
+    """자료 파일이 위치 바로 아래에 흩어져 있던 예전 배치인가."""
+    return (place / "flow.json").is_file() or (place / "flow.draft.json").is_file() \
+        or ((place / "config.json").is_file() and (place / "profile.md").is_file())
+
+
+def migrate_legacy(root: Path, place: Path) -> list[str]:
+    """예전 배치면 flow-tutor가 만든 파일만 <이름>-data/ 로 옮긴다. 다른 파일(바탕화면 등)은 건드리지 않는다."""
+    data = data_dir_of(root, place)
+    if data.exists() or not legacy_layout(place):
+        return []
+    ids: set[str] = set()
+    for name in ("flow.json", "flow.draft.json"):
+        try:
+            ids |= {n["id"] for n in json.loads((place / name).read_text(encoding="utf-8"))["nodes"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    data.mkdir(parents=True)
+    moved = []
+    for name in DATA_FILES:
+        if (place / name).is_file():
+            os.replace(place / name, data / name)
+            moved.append(name)
+    rules = {"pages": lambda f: f.suffix == ".md" and f.stem in ids,
+             "logs": lambda f: f.suffix == ".log" and (f.stem in ids or f.stem.startswith("analyze-"))}
+    for sub, ok in rules.items():
+        src = place / sub
+        if not src.is_dir():
+            continue
+        files = [f for f in src.iterdir() if f.is_file() and ok(f)]
+        if not files:
+            continue
+        (data / sub).mkdir(exist_ok=True)
+        for f in files:
+            os.replace(f, data / sub / f.name)
+        moved.append(f"{sub}/ {len(files)}개")
+        try:
+            src.rmdir()   # 비었을 때만 지워진다
+        except OSError:
+            pass
+    return moved
+
+
 def resolve_state_dir(root: Path, state_dir: str | None) -> tuple[str | None, bool]:
     """(상태 폴더, 정해졌나). --state-dir > 적어 둔 위치 > 프로젝트 안 .flow-tutor 가 이미 있으면 그것."""
     if state_dir:
@@ -317,7 +375,11 @@ class Store:
     def set_dir(self, state_dir: str | None) -> None:
         """상태 폴더를 (다시) 정한다. 시작 화면에서 위치를 고르면 바뀐다."""
         with self.lock:
-            self.dir = Path(state_dir).expanduser().resolve() if state_dir else self.root / ".flow-tutor"
+            self.place = Path(state_dir).expanduser().resolve() if state_dir else self.root / ".flow-tutor"
+            data = data_dir_of(self.root, self.place)
+            # 예전 배치(위치 바로 아래 flow.json)는 watch가 옮기기 전까지 그대로 읽는다
+            self.dir = self.place if not data.exists() and legacy_layout(self.place) else data
+            self.html_path = html_path_of(self.root, self.place)
             self.flow_path = self.dir / "flow.json"
             self.draft_path = self.dir / "flow.draft.json"
             self.state_path = self.dir / "state.json"
@@ -431,9 +493,42 @@ class Store:
                 "pages": pages,
                 "understood": dict(self.state["understood"]),
             }
+            if self.extra:   # watch 화면에서만: 「HTML로 저장」 정보
+                saved = self.state.get("saved") or {}
+                snap["save"] = {"path": str(self.html_path), "at": saved.get("at"),
+                                "dirty": bool(flow) and saved.get("sig") != self.content_sig(snap)}
         if self.extra:
             snap["setup"] = self.extra()
         return snap
+
+    @staticmethod
+    def content_sig(snap: dict) -> str:
+        """저장본에 들어가는 내용(흐름도 · 정리 페이지 · 이해 표시 · 프로필)의 지문. 진행 중 표시는 뺀다."""
+        pages = {k: {kk: vv for kk, vv in v.items() if kk != "job"} for k, v in snap["pages"].items()}
+        body = json.dumps([snap["flow"], pages, snap["understood"], snap["profile_line"]], ensure_ascii=False, sort_keys=True)
+        return hashlib.sha1(body.encode()).hexdigest()
+
+    def save_html(self, out: Path | None = None) -> Path:
+        """지금 상태를 보기 전용 HTML 한 장으로 저장한다 (기본: <위치>/<프로젝트 이름>.html, 덮어쓰기)."""
+        with self.lock:
+            extra, self.extra = self.extra, None
+            try:
+                snap = self.snapshot()
+            finally:
+                self.extra = extra
+            snap["saved_at"] = now()
+            snap["project"] = self.root.name
+            payload = json.dumps(snap, ensure_ascii=False).replace("</", "<\\/")
+            html = VIEWER.read_text(encoding="utf-8").replace("/*__FLOW_DATA__*/null", payload)
+            out = out or self.html_path
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_name(out.name + ".tmp")
+            tmp.write_text(html, encoding="utf-8")
+            os.replace(tmp, out)
+            if out == self.html_path:
+                self.state["saved"] = {"at": snap["saved_at"], "sig": self.content_sig(snap)}
+                self.save_state()
+        return out
 
 
 def profile_line(text: str) -> str:
@@ -762,7 +857,7 @@ class Controller:
             a["elapsed"] = int(time.time() - a.pop("started_ts"))
         info = {
             "stage": stage, "decided": self.decided, "root": str(st.root), "name": st.root.name,
-            "state_dir": str(st.dir), "state_in_project": st.dir == st.root / ".flow-tutor",
+            "state_dir": str(st.place), "state_in_project": st.place == st.root / ".flow-tutor",
             "default_out": str(Path.home() / "flow-tutor-state" / st.root.name),
             "scan": self.scan, "agents": {k: bool(shutil.which(v[0])) for k, v in AGENT_CMDS.items()},
             "agent": self.args.agent, "model": self.args.model or "", "custom_cmd": bool(self.args.agent_cmd),
@@ -832,6 +927,15 @@ class Controller:
                 return 200, {"ok": True}
             self._start_analysis(note="")
             return 200, {"ok": True}
+
+    def save_html(self, data: dict) -> tuple[int, dict]:
+        """화면의 「HTML로 저장」: 지금 상태로 <위치>/<프로젝트 이름>.html 을 덮어쓴다."""
+        st = self.store
+        if not st.flow or st.is_draft:
+            return 409, {"error": "흐름도를 확정한 뒤에 저장할 수 있어요"}
+        out = st.save_html()
+        log(f"HTML 저장: {out}")
+        return 200, {"ok": True, "path": str(out)}
 
     def save_profile(self, data: dict) -> tuple[int, dict]:
         """흐름도 화면의 「학습 프로필 · 설정」 저장 (다음 정리부터 반영)."""
@@ -973,7 +1077,7 @@ def make_handler(store: Store, ctl: "Controller | None" = None, port: int = 8765
             # 다른 사이트에서 보내는 요청을 막기 위해 JSON 요청만 받는다 (교차 출처면 사전 요청에서 막힘)
             if not self._host_ok():
                 return
-            routes = {"/api/understood", "/api/setup", "/api/profile", "/api/draft"}
+            routes = {"/api/understood", "/api/setup", "/api/profile", "/api/draft", "/api/save"}
             if self.path not in routes or not self.headers.get("Content-Type", "").startswith("application/json"):
                 self._send(400, b"bad request", "text/plain")
                 return
@@ -989,7 +1093,8 @@ def make_handler(store: Store, ctl: "Controller | None" = None, port: int = 8765
                 if not ctl:
                     self._send(404, b"no controller", "text/plain")
                     return
-                fn = {"/api/setup": ctl.setup, "/api/profile": ctl.save_profile, "/api/draft": ctl.draft_action}[self.path]
+                fn = {"/api/setup": ctl.setup, "/api/profile": ctl.save_profile, "/api/draft": ctl.draft_action,
+                      "/api/save": ctl.save_html}[self.path]
                 try:
                     code, body = fn(data)
                 except OSError as exc:
@@ -1046,6 +1151,7 @@ def cmd_check(args) -> int:
     n = len(store.flow["nodes"])
     print(f"flow.json 정상 (노드 {n}개, current: {store.flow.get('current') or '없음'})")
     print(f"상태 폴더: {store.dir}")
+    print(f"HTML 저장본: {store.html_path}")
     return 0
 
 
@@ -1055,17 +1161,26 @@ def cmd_render(args) -> int:
     if not store.flow:
         print(store.flow_error, file=sys.stderr)
         return 1
-    payload = json.dumps(store.snapshot(), ensure_ascii=False).replace("</", "<\\/")
-    html = VIEWER.read_text(encoding="utf-8").replace("/*__FLOW_DATA__*/null", payload)
-    out = Path(args.out) if args.out else store.dir / "flow.html"
-    out.write_text(html, encoding="utf-8")
-    print(out.resolve())
+    out = store.save_html(Path(args.out).expanduser().resolve() if args.out else None)
+    print(out)
     return 0
 
 
 def cmd_watch(args) -> int:
     root = Path(args.root)
     state_dir, decided = resolve_state_dir(root, args.state_dir)
+    if not args.once:
+        try:   # 다른 감시 프로그램이 같은 폴더를 쓰는 중이면 파일을 옮기지 않도록 포트부터 확인
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", args.port))
+        except OSError as exc:
+            print(f"포트 {args.port}을(를) 열지 못함 ({exc.strerror}). 다른 감시 프로그램이 켜져 있거나 다른 프로그램이 쓰는 중. --port로 바꿔 주세요.", file=sys.stderr)
+            return 1
+    if decided:
+        place = Path(state_dir).expanduser().resolve() if state_dir else root.resolve() / ".flow-tutor"
+        moved = migrate_legacy(root.resolve(), place)
+        if moved:
+            log(f"자료 파일을 {data_dir_of(root.resolve(), place)} 로 모음: {', '.join(moved)}")
     store = Store(root, state_dir)
     # 정리 세션 · 모델: 명령에 준 값 > 시작 화면에서 고른 값(config.json) > claude
     cfg = store.load_config() if decided else {}
@@ -1138,13 +1253,13 @@ def main() -> int:
 
     def common(p):
         p.add_argument("--root", default=".", help="작업 중인 프로젝트 루트 (기본: 현재 폴더)")
-        p.add_argument("--state-dir", help="상태 폴더 위치 (기본: <root>/.flow-tutor). 프로젝트에 파일을 만들면 안 될 때 밖으로")
+        p.add_argument("--state-dir", help="결과를 둘 위치 (기본: <root>/.flow-tutor). 그 안에 <프로젝트 이름>.html 과 <프로젝트 이름>-data/ 가 생김. 프로젝트에 파일을 만들면 안 될 때 밖으로")
 
-    p = sub.add_parser("init", help=".flow-tutor/ 와 학습 프로필 양식 만들기")
+    p = sub.add_parser("init", help="상태 폴더와 학습 프로필 양식 만들기")
     common(p)
     p = sub.add_parser("check", help="flow.json 형식 검사")
     common(p)
-    p = sub.add_parser("render", help="지금 상태를 정적 HTML 한 장으로 저장")
+    p = sub.add_parser("render", help="지금 상태를 보기 전용 HTML 한 장으로 저장 (기본: <위치>/<프로젝트 이름>.html 덮어쓰기)")
     common(p)
     p.add_argument("--out")
     p = sub.add_parser("watch", help="감시 + 정리 세션 자동 실행 + 실시간 화면")

@@ -1,6 +1,6 @@
 # flow.json 형식
 
-`.flow-tutor/flow.json`은 **개발 세션만** 쓴다. 정리 페이지·이해 표시는 여기에 넣지 않는다 (감시 프로그램이 `pages/`·`state.json`에 따로 둔다).
+상태 폴더(`flow-tutor check`가 알려 주는 `<위치>/<프로젝트 이름>-data/`)의 `flow.json`은 **개발 세션만** 쓴다. 정리 페이지·이해 표시는 여기에 넣지 않는다 (감시 프로그램이 `pages/`·`state.json`에 따로 둔다).
 
 ```json
 {

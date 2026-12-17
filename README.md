@@ -51,8 +51,17 @@ AI가 개발하는 동안 **기획 흐름도** 위에 "지금 어디를 만들�
 
 ## 상태 파일
 
-시작 화면에서 고른 **상태 폴더**: 프로젝트 안 `.flow-tutor/`(폴더 안 `.gitignore`로 git에서 뺌) 또는 프로젝트 밖 폴더.
-밖에 두면 `~/.flow-tutor/projects.json`에 위치를 적어 두어, 다음부터 그 프로젝트에서 `flow-tutor watch`만 켜도 찾아간다.
+시작 화면에서 고른 **위치**: 프로젝트 안 `.flow-tutor/`(폴더 안 `.gitignore`로 git에서 뺌) 또는 프로젝트 밖 폴더.
+`~/.flow-tutor/projects.json`에 위치를 적어 두어, 다음부터 그 프로젝트에서 `flow-tutor watch`만 켜도 찾아간다.
+위치 안에는 두 가지만 생긴다 (예: 프로젝트 폴더 이름이 `my-game`, 위치가 바탕화면일 때).
+
+```
+~/Desktop/
+├── my-game.html      # 「HTML로 저장」을 누를 때 지금 상태로 덮어쓰는 보기 전용 화면 (감시 프로그램 없이 열림)
+└── my-game-data/     # 아래 자료 파일 전부 = 상태 폴더
+```
+
+예전처럼 자료 파일이 위치 바로 아래 흩어져 있으면, 새 버전의 `flow-tutor watch`를 켤 때 flow-tutor가 만든 파일만 `<이름>-data/`로 옮긴다 (같은 위치의 다른 파일은 건드리지 않음).
 
 | 파일 | 내용 | 쓰는 쪽 |
 |---|---|---|
@@ -90,12 +99,13 @@ git clone https://github.com/growingondev/flow-tutor.git && cd flow-tutor
 4. 노드를 눌러 살펴보고 **「이대로 시작」** (고칠 점이 있으면 「다시 만들기」에 적어서). 이미 끝난 노드는 정리 세션이 하나씩 정리 페이지를 만든다
 5. 개발 세션(Claude Code 또는 Codex)에게 **"flow tutor 켜고 개발해"** — 개발 세션은 노드를 시작 · 완료할 때마다 `flow.json`에 기록하고, 화면은 실시간으로 바뀐다
 6. 화면에서 노드를 눌러 정리 페이지를 읽고, 이해했으면 **「이해했어요」** → 안개가 걷힌다
+7. 남겨 두고 싶을 때 오른쪽 위 **「HTML로 저장」** → 확인하면 `<위치>/<프로젝트 이름>.html`을 지금 상태로 덮어쓴다. 마지막 저장 뒤 바뀐 내용이 있으면 버튼에 점이 뜬다. 저장본은 실시간으로 바뀌지 않는다 (실시간은 `127.0.0.1:8765` 화면)
 
 | 명령 | 하는 일 |
 |---|---|
 | `flow-tutor watch` | 시작 화면 · 흐름도 만들기 · 감시 + 정리 세션 자동 실행 + 실시간 화면 (`--once`: 밀린 정리만 하고 끝) |
 | `flow-tutor check` | `flow.json` 형식 검사 + 상태 폴더 위치 알려 주기 |
-| `flow-tutor render` | 지금 상태를 정지 화면 HTML 한 장으로 저장 |
+| `flow-tutor render` | 「HTML로 저장」과 같은 일을 명령으로 (`--out`으로 다른 곳에) |
 | `flow-tutor init` | 시작 화면 없이 손으로 시작할 때: 상태 폴더와 학습 프로필 양식 만들기 |
 
 모든 명령은 `--root <프로젝트>`로 대상 폴더를 정할 수 있다 (기본: 현재 폴더).
@@ -135,7 +145,7 @@ skills/flow-tutor/
 ├── scripts/flow_tutor.py        # 감시 프로그램 (watch · check · render · init)
 └── assets/viewer.html           # 시작 화면 + 흐름도 화면 (실시간 / 정지 화면 겸용)
 bin/flow-tutor                   # 짧은 명령
-examples/game-sample/            # 예시 프로젝트 (src/ + .flow-tutor/flow.json · profile.md)
+examples/game-sample/            # 예시 프로젝트 (src/ + .flow-tutor/game-sample-data/flow.json · profile.md)
 docs/structure.svg               # 구조도
 install.sh                       # 스킬 설치 (링크)
 ```
