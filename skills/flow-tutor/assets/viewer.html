@@ -39,6 +39,11 @@ header p{margin:0;font-size:13px;color:var(--muted)}
 .savebtn{position:relative;flex:none;height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .savebtn:hover{background:var(--raised)} .savebtn:active{transform:scale(.96)}
 .savebtn .dot{background:var(--neon)}
+.pgprog{flex:none;width:176px;display:flex;flex-direction:column;gap:6px}
+.pgprog .l1{font-size:13px;color:var(--muted);white-space:nowrap} .pgprog .l1 b{font-size:15px;color:var(--text);font-variant-numeric:tabular-nums}
+.pgprog .pb{height:4px;border-radius:2px;background:var(--raised);overflow:hidden} .pgprog .pb i{display:block;height:100%;background:var(--neon);transition:width .3s ease-out}
+.pgprog .l2{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.pgprog.done .l1 b{color:var(--neon)} .pgprog .bad{color:#FF8A7A}
 #savedlg{border:0;padding:0;border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--line),0 24px 64px rgba(0,0,0,.5);width:min(520px,calc(100vw - 32px))}
 #savedlg::backdrop{background:rgba(5,9,11,.6)}
 #savedlg .box{padding:28px 28px 24px;display:flex;flex-direction:column;gap:12px}
@@ -174,6 +179,10 @@ aside.panel.wide{width:640px}
 .inp{height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--page);color:var(--text);font:inherit;font-size:14px;font-weight:400;width:100%}
 .inp.mono{font-family:var(--mono);font-size:13px}
 .inp[readonly]{color:var(--muted)}
+.pathrow{display:flex;gap:8px;margin-top:12px}
+.pathrow .inp{flex:1;min-width:0}
+.btn.pick{height:44px;width:44px;padding:0;flex:none;font-size:18px;line-height:1;color:var(--text)}
+.btn.pick:hover:not(:disabled){border-color:var(--neon)}
 textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
 .found{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:13px;line-height:20px;color:var(--muted)}
 .found b{color:var(--teal);font-size:14px} .found small{font-family:var(--mono);font-size:12px}
@@ -238,7 +247,8 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
           <label class="radio"><input type="radio" name="where" value="out"><span>프로젝트 밖<small>회사 저장소처럼 파일을 만들면 안 될 때. 고른 폴더 안에 프로젝트이름.html 과 프로젝트이름-data/ 가 생겨요</small></span></label>
         </div>
         <label class="check" id="gi-l" style="margin-top:12px"><input type="checkbox" id="f-gi" checked>git에 올리지 않기 (폴더 안에 .gitignore를 둬요. 프로젝트의 .gitignore는 건드리지 않아요)</label>
-        <input class="inp mono hidden" id="f-state" aria-label="정리 페이지를 둘 폴더" style="margin-top:12px">
+        <div class="pathrow hidden" id="state-row"><input class="inp mono" id="f-state" aria-label="정리 페이지를 둘 폴더"><button type="button" class="btn pick" id="f-pick" title="폴더 고르기" aria-label="폴더 고르기">…</button></div>
+        <p class="hint hidden" id="f-pick-note" style="margin-top:8px"></p>
       </div>
       <div id="where-fixed" class="hidden"><input class="inp mono" id="f-state-fixed" readonly aria-label="상태 폴더"><p class="hint" style="margin-top:8px">이미 정해진 위치예요. 바꾸려면 감시 프로그램을 <code>--state-dir</code>로 켜 주세요.</p></div>
     </div></section>
@@ -272,7 +282,7 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
 <div id="building" class="hidden" role="status"><div class="box"><h2 id="b-h2">흐름도를 만드는 중</h2><div id="b-steps"></div><p class="hint" id="b-note"></p><div class="err hidden" id="b-err"></div><div class="btns hidden" id="b-btns"><button class="btn primary" id="b-retry">다시 시도</button><button class="btn" id="b-back">설정으로</button></div></div></div>
 <dialog id="savedlg" aria-labelledby="sv-h"><form method="dialog" class="box">
   <h2 id="sv-h">지금 상태로 저장할까요?</h2>
-  <p>흐름도 · 정리 페이지 · 이해 표시를 지금 모습 그대로 HTML 한 장에 담아요. 같은 이름의 파일이 있으면 덮어써요.</p>
+  <p id="sv-lead">흐름도 · 정리 페이지 · 이해 표시를 지금 모습 그대로 HTML 한 장에 담아요. 정리 페이지가 끝날 때마다 이 파일로 자동 저장되고, 지금 바로 저장하고 싶을 때 이 버튼을 써요.</p>
   <code id="sv-path"></code>
   <p id="sv-last"></p>
   <div class="btns"><button class="btn primary" id="sv-ok" value="ok">저장</button><button class="btn" value="cancel">취소</button></div>
@@ -284,6 +294,7 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
   <header>
     <div class="t"><h1 id="h-title">흐름도</h1><p id="h-prof"></p></div>
     <div class="prog"><div class="top"><b id="h-count"></b> 노드 이해함</div><div class="bar" id="h-bar"></div><div class="legend" id="h-leg"></div></div>
+    <div class="pgprog hidden" id="h-pages" role="status" aria-live="polite"></div>
     <button class="live" id="h-live"></button>
     <button class="savebtn hidden" id="h-save" aria-haspopup="dialog">HTML로 저장</button>
   </header>
@@ -733,17 +744,46 @@ function renderLive(){
   $("h-live").onclick = () => cur && select(cur.id, true);
   const sv = LIVE && S.save && S.flow && !S.draft;
   $("h-save").classList.toggle("hidden", !sv);
+  renderPages();
   if (sv){
     $("h-save").innerHTML = `HTML로 저장${S.save.dirty ? `<span class="dot" aria-hidden="true"></span>` : ""}`;
     $("h-save").title = S.save.dirty ? (S.save.at ? "마지막 저장 뒤 바뀐 내용이 있어요" : "아직 저장한 적이 없어요") : "저장본이 지금 상태와 같아요";
   }
 }
+function pageLeft(){ const p = S.progress || {}; return (p.running || 0) + (p.queued || 0); }
+let wasDone = null;
+function renderPages(){
+  const p = S.progress, box = $("h-pages"), show = !!(S.flow && !S.draft && p && p.total);
+  box.classList.toggle("hidden", !show);
+  if (!show) return;
+  const left = pageLeft(), done = left === 0, pct = Math.round(p.ready / p.total * 100);
+  const when = LIVE ? (S.save && S.save.at ? `자동 저장 ${fmtTime(S.save.at).slice(11)}` : "") : "";
+  box.className = `pgprog${done ? " done" : ""}`;
+  box.innerHTML = `<div class="l1">${done ? "정리 끝" : LIVE ? "정리 중" : "정리"} <b>${p.ready} / ${p.total}</b></div><div class="pb"><i style="width:${pct}%"></i></div>`
+    + `<div class="l2">${[done ? (p.failed ? `<span class="bad">실패 ${p.failed}개 · 노드에서 다시 시도</span>` : "모든 페이지를 만들었어요") : `남은 ${left}개${p.failed ? ` · <span class="bad">실패 ${p.failed}</span>` : ""}`, when].filter(Boolean).join(" · ")}</div>`;
+  box.title = LIVE && S.save ? `저장 위치: ${S.save.path}` : "";
+  if (LIVE && wasDone === false && done) toast(`정리 페이지를 모두 만들었어요${S.save ? ` · ${S.save.path} 에 자동 저장돼요` : ""}`);
+  wasDone = done;
+}
 function fmtTime(iso){ const d = new Date(iso); return isNaN(d) ? iso : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; }
-$("h-save").onclick = () => {
+$("h-save").onclick = () => openSave(false);
+function openSave(leaving){
+  const left = pageLeft();
+  $("sv-h").textContent = leaving ? "창을 닫기 전에 저장할까요?" : "지금 상태로 저장할까요?";
+  $("sv-lead").textContent = leaving
+    ? `${left ? `정리가 아직 ${left}개 남았어요. ` : ""}창을 닫아도 터미널의 감시 프로그램이 켜져 있으면 계속 정리하고 아래 파일로 자동 저장해요. 다시 보려면 ${location.origin} 을 열면 돼요.`
+    : "흐름도 · 정리 페이지 · 이해 표시를 지금 모습 그대로 HTML 한 장에 담아요. 정리 페이지가 끝날 때마다 이 파일로 자동 저장되고, 지금 바로 저장하고 싶을 때 이 버튼을 써요.";
   $("sv-path").textContent = S.save.path;
   $("sv-last").textContent = S.save.at ? `마지막 저장: ${fmtTime(S.save.at)}${S.save.dirty ? " · 그 뒤로 바뀐 내용이 있어요" : " · 지금 상태와 같아요"}` : "아직 저장한 적이 없어요.";
-  $("savedlg").showModal();
-};
+  if (!$("savedlg").open) $("savedlg").showModal();
+}
+// 창을 닫을 때: 브라우저는 문구를 바꿀 수 없는 기본 확인 창만 띄운다. 「취소」로 남으면 저장 창을 이어서 띄운다.
+window.addEventListener("beforeunload", ev => {
+  if (!LIVE || !S || !S.flow || S.draft || !S.save) return;
+  if (!S.save.dirty && !pageLeft()) return;
+  ev.preventDefault(); ev.returnValue = "";
+  setTimeout(() => openSave(true), 300);   // 떠났으면 실행되지 않는다
+});
 $("savedlg").addEventListener("close", async () => {
   if ($("savedlg").returnValue !== "ok") return;
   try { await post("/api/save", {}); toast("HTML로 저장했어요"); poll(true); }
@@ -840,8 +880,9 @@ let buildTick = null, buildStart = 0;
 
 function renderStage(){
   const su = S && S.setup;
-  const startOn = su && (su.stage === "setup" || FORM.edit);
-  const building = su && (su.stage === "analyzing" || su.stage === "failed");
+  // 저장본에는 setup 이 없다: undefined 를 그대로 toggle 에 주면 「켜고 끄기」가 되어 화면이 숨는다 → 꼭 true/false 로
+  const startOn = !!(su && (su.stage === "setup" || FORM.edit));
+  const building = !!(su && (su.stage === "analyzing" || su.stage === "failed"));
   $("start").classList.toggle("hidden", !startOn);
   $("app").classList.toggle("hidden", !!startOn || (building && !S.flow));
   $("building").classList.toggle("hidden", !building || !!startOn);
@@ -890,13 +931,13 @@ function drawForm(){
   $("f-agent-note").textContent = S.setup.custom_cmd ? "지금은 --agent-cmd로 정한 명령이 정리 세션으로 돌아요." : Object.entries(agents).filter(([, ok]) => !ok).map(([k]) => `${k} 명령을 찾지 못했어요 (설치 전에는 고를 수 없어요)`).concat(FORM.agent === "antigravity" ? ["Antigravity 모델 이름은 터미널에서 agy models 로 볼 수 있어요"] : []).join(" · ");
   $("f-model").value = (MODELS[FORM.agent] || []).includes(FORM.model) || !FORM.model ? "" : FORM.model;
   const out = document.querySelector("input[name=where]:checked").value === "out";
-  $("f-state").classList.toggle("hidden", !out); $("gi-l").classList.toggle("hidden", out);
+  $("state-row").classList.toggle("hidden", !out); if (!out) $("f-pick-note").classList.add("hidden"); $("gi-l").classList.toggle("hidden", out);
   drawPrompt();
 }
 function profileOf(){ return {goal: $("f-goal").value.trim(), deep: FORM.deep, light: FORM.light, known: $("f-know").value.trim(), length: FORM.length, analogy: FORM.analogy, code: FORM.code}; }
 function drawPrompt(){
   const p = profileOf(), none = "(비어 있음)";
-  $("prompt").innerHTML = `<span class="k">## 목표</span>\n${esc(p.goal || none)}\n\n<span class="k">## 깊게 알고 싶은 것</span>\n${esc(p.deep.join(", ") || none)}\n\n<span class="k">## 간단히만 알면 되는 것</span>\n${esc(p.light.join(", ") || none)}\n\n<span class="k">## 이미 아는 것</span>\n${esc(p.known || none)}\n\n<span class="k">## 설명 방식</span>\n- 길이: ${esc(p.length)}\n- 비유: ${esc(p.analogy)}\n- 코드 인용: ${esc(p.code)}\n- DB를 다루는 노드는 표 구조(ERD)를 함께 설명\n\n<span class="k"># 정리 세션</span>\n<span class="n">${FORM.agent === "codex" ? "codex exec" : "claude -p"}${FORM.model ? " · " + esc(FORM.model) : " · 기본 모델"}</span> · 읽기 전용`;
+  $("prompt").innerHTML = `<span class="k">## 목표</span>\n${esc(p.goal || none)}\n\n<span class="k">## 깊게 알고 싶은 것</span>\n${esc(p.deep.join(", ") || none)}\n\n<span class="k">## 간단히만 알면 되는 것</span>\n${esc(p.light.join(", ") || none)}\n\n<span class="k">## 이미 아는 것</span>\n${esc(p.known || none)}\n\n<span class="k">## 설명 방식</span>\n- 길이: ${esc(p.length)}\n- 비유: ${esc(p.analogy)}\n- 코드 인용: ${esc(p.code)}\n- DB를 다루는 노드는 표 구조(ERD)를 함께 설명\n\n<span class="k"># 정리 세션</span>\n<span class="n">${AGENT_RUN[FORM.agent] || esc(FORM.agent)}${FORM.model ? " · " + esc(FORM.model) : DEFAULT_MODEL[FORM.agent] ? " · 기본값 (" + DEFAULT_MODEL[FORM.agent] + ")" : " · 기본 모델"}</span> · 읽기 전용`;
 }
 $("start").addEventListener("click", ev => {
   const chip = ev.target.closest(".chip");
@@ -931,6 +972,15 @@ $("go").onclick = async () => {
     await poll(true);
   } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
   finally { $("go").disabled = false; }
+};
+$("f-pick").onclick = async () => {
+  const btn = $("f-pick"), note = $("f-pick-note");
+  btn.disabled = true; note.textContent = "폴더 선택 창을 열었어요. 창이 안 보이면 다른 창 뒤에 있을 수 있어요."; note.classList.remove("hidden");
+  try { const r = await post("/api/pick-folder", {start: $("f-state").value.trim()});
+    if (r.path){ $("f-state").value = r.path; note.textContent = "고른 폴더 안에 프로젝트이름.html 과 프로젝트이름-data/ 가 생겨요."; }
+    else note.classList.add("hidden");
+  } catch (e) { note.textContent = e.message; }
+  finally { btn.disabled = false; }
 };
 $("st-back").onclick = () => { FORM.edit = false; FORM.filled = false; render(); };
 $("open-start").onclick = () => { FORM.edit = true; FORM.filled = false; render(); };

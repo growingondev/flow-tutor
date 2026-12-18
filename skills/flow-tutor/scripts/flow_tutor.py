@@ -101,6 +101,11 @@ DOC_DIRS = ("docs", "doc", "design", "plan", "plans", "planning", "spec", "specs
 DOC_WORDS = ("기획", "설계", "spec", "design", "prd")
 
 
+def elapsed(t0: float) -> str:
+    sec = int(time.time() - t0)
+    return f"{sec // 60}분 {sec % 60}초" if sec >= 60 else f"{sec}초"
+
+
 def now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -511,6 +516,7 @@ class Store:
                 "profile_line": profile_line(self.profile_text()),
                 "pages": pages,
                 "understood": dict(self.state["understood"]),
+                "progress": page_progress(self),
             }
             if self.extra:   # watch 화면에서만: 「HTML로 저장」 정보
                 saved = self.state.get("saved") or {}
@@ -763,7 +769,8 @@ def run_job(store: Store, args, nid: str) -> None:
         store.state["jobs"][nid] = {"status": "running", "fingerprint": fp, "started": now()}
         store.save_state()
     cmd = agent_command(args)
-    log(f"정리 시작: {nid} ({AGENT_LABEL.get(args.agent, cmd[0]) if not args.agent_cmd else cmd[0]})")
+    t0 = time.time()
+    log(f"정리 시작: {nid} ({AGENT_LABEL.get(args.agent, cmd[0]) if not args.agent_cmd else cmd[0]}) · {progress_line(store)}")
     store.logs_dir.mkdir(parents=True, exist_ok=True)
     error = None
     page = None
@@ -789,18 +796,26 @@ def run_job(store: Store, args, nid: str) -> None:
             store.state["jobs"][nid] = {"status": "failed", "fingerprint": fp, "error": error, "finished": now()}
             store.save_state()
             log(f"정리 실패: {nid} — {error}")
-            return
-        store.pages_dir.mkdir(parents=True, exist_ok=True)
-        pid = profile_id(store.profile_text())
-        front = (f"---\nnode: {nid}\nprofile: {pid}\nfingerprint: {fp}\n"
-                 f"generated: {now()}\nagent: {cmd[0]}\n---\n\n")
-        store.page_path(nid).write_text(front + page, encoding="utf-8")
-        checks = check_evidence(store.root, page)
-        store.state["pages"][nid] = {"fingerprint": fp, "updated": now(), "checks": checks}
-        store.state["jobs"].pop(nid, None)
-        store.save_state()
-    bad = [c for c in checks if not c["ok"]]
-    log(f"정리 완료: {nid} → pages/{nid}.md (근거 {len(checks) - len(bad)}/{len(checks)} 확인{usage_note(run)})")
+        else:
+            store.pages_dir.mkdir(parents=True, exist_ok=True)
+            pid = profile_id(store.profile_text())
+            front = (f"---\nnode: {nid}\nprofile: {pid}\nfingerprint: {fp}\n"
+                     f"generated: {now()}\nagent: {cmd[0]}\n---\n\n")
+            store.page_path(nid).write_text(front + page, encoding="utf-8")
+            checks = check_evidence(store.root, page)
+            store.state["pages"][nid] = {"fingerprint": fp, "updated": now(), "checks": checks}
+            store.state["jobs"].pop(nid, None)
+            store.save_state()
+    if not error:
+        bad = [c for c in checks if not c["ok"]]
+        log(f"정리 완료: {nid} → pages/{nid}.md ({elapsed(t0)}, 근거 {len(checks) - len(bad)}/{len(checks)} 확인{usage_note(run)})")
+    log(progress_line(store))
+    out = autosave(store)
+    if all_pages_done(store):
+        with store.lock:
+            p = page_progress(store)
+        fail = f" · 실패 {p['failed']}개 (화면에서 다시 시도)" if p["failed"] else ""
+        log(f"━━ 정리 모두 끝 {p['ready']}/{p['total']}{fail} · 자동 저장: {out or store.html_path} ━━")
 
 
 def pending_nodes(store: Store) -> list[str]:
@@ -821,6 +836,67 @@ def pending_nodes(store: Store) -> list[str]:
                 continue
             out.append(nid)
     return out
+
+
+def page_progress(store: Store) -> dict:
+    """정리 진행률: 완료 노드 중 최신 정리 페이지가 있는 것 / 정리 중 / 대기 / 실패. (store.lock 안에서 불러도 됨)"""
+    out = {"total": 0, "ready": 0, "running": 0, "queued": 0, "failed": 0}
+    flow = store.flow
+    if not flow or store.is_draft:
+        return out
+    for n in flow["nodes"]:
+        if n.get("status") != "done":
+            continue
+        out["total"] += 1
+        nid = n["id"]
+        job = store.state["jobs"].get(nid) or {}
+        page = store.state["pages"].get(nid)
+        if job.get("status") in ("running", "queued"):
+            out[job["status"]] += 1
+        elif page and page.get("fingerprint") == fingerprint(n) and store.page_path(nid).is_file():
+            out["ready"] += 1
+        elif job.get("status") == "failed":
+            out["failed"] += 1
+        else:
+            out["queued"] += 1   # 아직 대기열에 안 들어갔지만 곧 들어갈 것
+    return out
+
+
+def progress_line(store: Store) -> str:
+    with store.lock:
+        p = page_progress(store)
+    left = p["running"] + p["queued"]
+    tail = f" · 남은 {left}개" if left else (" · 남은 0개" if p["failed"] else " · 모두 끝")
+    return f"정리 {p['ready']}/{p['total']}{tail}" + (f" · 실패 {p['failed']}개" if p["failed"] else "")
+
+
+def autosave(store: Store, why: str = "") -> Path | None:
+    """흐름도를 확정한 뒤로는 바뀐 내용이 있을 때 <위치>/<프로젝트 이름>.html 을 자동으로 덮어쓴다."""
+    with store.lock:
+        if not store.flow or store.is_draft:
+            return None
+        saved = store.state.get("saved") or {}
+        extra, store.extra = store.extra, None
+        try:
+            sig = store.content_sig(store.snapshot())
+        finally:
+            store.extra = extra
+        if saved.get("sig") == sig:
+            return None
+    try:
+        out = store.save_html()
+    except OSError as exc:
+        log(f"자동 저장 실패: {exc}")
+        return None
+    if why:
+        log(f"자동 저장{why}: {out}")
+    return out
+
+
+def all_pages_done(store: Store) -> bool:
+    with store.lock:
+        p = page_progress(store)
+    return p["total"] > 0 and p["running"] + p["queued"] == 0
 
 
 # ---------------------------------------------------------------- 프로젝트 살펴보기 (AI 아님)
@@ -952,6 +1028,56 @@ def check_flow_evidence(root: Path, flow: dict) -> tuple[int, int]:
     return ok, total
 
 
+PICK_LOCK = threading.Lock()   # 폴더 선택 창은 한 번에 하나만
+PICK_TIMEOUT = 600
+
+_TK_PICK = r"""
+import sys, tkinter as tk
+from tkinter import filedialog
+r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)
+p = filedialog.askdirectory(initialdir=sys.argv[1] or None, title="정리 페이지를 둘 폴더 고르기", mustexist=True)
+sys.stdout.write(p or "")
+"""
+
+
+def _pick_start(start: str) -> str:
+    """선택 창이 처음 보여 줄 폴더: 입력 칸 경로에서 실제로 있는 가장 가까운 상위 폴더."""
+    p = Path(start).expanduser() if start.strip() else Path.home()
+    while not p.is_dir() and p != p.parent:
+        p = p.parent
+    return str(p if p.is_dir() else Path.home())
+
+
+def pick_folder_dialog(start: str) -> tuple[str | None, str | None]:
+    """(고른 경로 또는 취소면 None, 오류 문구 또는 None)"""
+    first = _pick_start(start)
+    try:
+        if sys.platform == "darwin":
+            script = ['activate',
+                      'set p to POSIX path of (choose folder with prompt "정리 페이지를 둘 폴더 고르기" '
+                      'default location (POSIX file (item 1 of argv)))',
+                      'return p']
+            # 경로는 스크립트에 끼워 넣지 않고 argv 로 넘긴다 (따옴표가 든 경로도 안전)
+            cmd =["osascript", "-e", "on run argv", *sum((["-e", l] for l in script), []), "-e", "end run", first]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=PICK_TIMEOUT)
+            if r.returncode != 0:
+                if "-128" in r.stderr:          # 사용자가 취소
+                    return None, None
+                return None, f"폴더 선택 창을 열지 못했어요 ({r.stderr.strip()[:200]}). 경로를 직접 입력해 주세요."
+        else:
+            r = subprocess.run([sys.executable, "-c", _TK_PICK, first], capture_output=True, text=True, timeout=PICK_TIMEOUT)
+            if r.returncode != 0:
+                return None, "폴더 선택 창을 열지 못했어요 (tkinter를 쓸 수 없는 환경). 경로를 직접 입력해 주세요."
+    except FileNotFoundError:
+        return None, "폴더 선택 창을 열지 못했어요. 경로를 직접 입력해 주세요."
+    except subprocess.TimeoutExpired:
+        return None, "폴더 선택이 너무 오래 걸려 닫았어요. 다시 눌러 주세요."
+    path = r.stdout.strip()
+    if not path:
+        return None, None
+    return str(Path(path).expanduser().resolve()), None
+
+
 class Controller:
     """시작 화면 · 분석 세션 · 초안 확인을 맡는다 (watch 안에서만)."""
 
@@ -1051,6 +1177,18 @@ class Controller:
             self._start_analysis(note="")
             return 200, {"ok": True}
 
+    def pick_folder(self, data: dict) -> tuple[int, dict]:
+        """시작 화면 위치 칸 옆 「…」: 이 컴퓨터의 폴더 선택 창을 띄워 고른 경로를 돌려준다."""
+        if not PICK_LOCK.acquire(blocking=False):
+            return 409, {"error": "폴더 선택 창이 이미 열려 있어요"}
+        try:
+            path, err = pick_folder_dialog(str(data.get("start") or ""))
+        finally:
+            PICK_LOCK.release()
+        if err:
+            return 501, {"error": err}
+        return 200, {"path": path}   # 취소하면 path 는 None
+
     def save_html(self, data: dict) -> tuple[int, dict]:
         """화면의 「HTML로 저장」: 지금 상태로 <위치>/<프로젝트 이름>.html 을 덮어쓴다."""
         st = self.store
@@ -1113,6 +1251,20 @@ class Controller:
         cmd = agent_command(args)
         st.logs_dir.mkdir(parents=True, exist_ok=True)
         log(f"흐름도 만들기 시작 ({AGENT_LABEL.get(args.agent, cmd[0]) if not args.agent_cmd else cmd[0]}) — 코드 약 {self.scan['code_lines']}줄, {self.scan['minutes']}분쯤 걸릴 수 있음")
+        stop = threading.Event()
+        t0 = time.time()
+
+        def ticker() -> None:   # 터미널에서도 아직 도는 중인지 알 수 있게 30초마다
+            while not stop.wait(30):
+                log(f"흐름도 만드는 중 · {elapsed(t0)} 지남 (예상 약 {self.scan['minutes']}분)")
+        threading.Thread(target=ticker, daemon=True).start()
+        try:
+            flow, error = self._analysis_attempts(st, args, cmd, note, previous)
+        finally:
+            stop.set()
+        self._finish_analysis(st, flow, error, note, t0)
+
+    def _analysis_attempts(self, st, args, cmd, note, previous):
         errors: list[str] | None = None
         flow = None
         error = None
@@ -1143,6 +1295,9 @@ class Controller:
             error = "초안 형식 오류: " + "; ".join(errors[:5]) + " (logs/analyze-2.log)"
         if not error and errors:
             error = "초안 형식 오류: " + "; ".join(errors[:5])
+        return flow, error
+
+    def _finish_analysis(self, st, flow, error, note, t0) -> None:
         with self.lock:
             if error:
                 self.analysis = {"status": "failed", "error": error, "note": note, "finished": now()}
@@ -1155,7 +1310,7 @@ class Controller:
                 os.replace(tmp, st.draft_path)
                 self.analysis = {"status": "idle"}
                 done = sum(1 for n in flow["nodes"] if n.get("status") == "done")
-                log(f"흐름도 초안 완성: 노드 {len(flow['nodes'])}개 (완료 {done}개) — 화면에서 확인해 주세요")
+                log(f"흐름도 초안 완성 ({elapsed(t0)}): 노드 {len(flow['nodes'])}개 (완료 {done}개) — 화면에서 확인하고 「이대로 시작」을 눌러 주세요")
         with st.lock:
             st.version += 1
 
@@ -1200,7 +1355,7 @@ def make_handler(store: Store, ctl: "Controller | None" = None, port: int = 8765
             # 다른 사이트에서 보내는 요청을 막기 위해 JSON 요청만 받는다 (교차 출처면 사전 요청에서 막힘)
             if not self._host_ok():
                 return
-            routes = {"/api/understood", "/api/setup", "/api/profile", "/api/draft", "/api/save"}
+            routes = {"/api/understood", "/api/setup", "/api/profile", "/api/draft", "/api/save", "/api/pick-folder"}
             if self.path not in routes or not self.headers.get("Content-Type", "").startswith("application/json"):
                 self._send(400, b"bad request", "text/plain")
                 return
@@ -1217,7 +1372,7 @@ def make_handler(store: Store, ctl: "Controller | None" = None, port: int = 8765
                     self._send(404, b"no controller", "text/plain")
                     return
                 fn = {"/api/setup": ctl.setup, "/api/profile": ctl.save_profile, "/api/draft": ctl.draft_action,
-                      "/api/save": ctl.save_html}[self.path]
+                      "/api/save": ctl.save_html, "/api/pick-folder": ctl.pick_folder}[self.path]
                 try:
                     code, body = fn(data)
                 except OSError as exc:
@@ -1489,6 +1644,8 @@ def cmd_watch(args) -> int:
     if not args.once:
         try:   # 다른 감시 프로그램이 같은 폴더를 쓰는 중이면 파일을 옮기지 않도록 포트부터 확인
             with socket.socket() as probe:
+                # 방금 끈 감시 프로그램의 연결이 남아 있는 동안(TIME_WAIT)에도 다시 켤 수 있게. 켜져 있는 것은 그대로 막힌다
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 probe.bind(("127.0.0.1", args.port))
         except OSError as exc:
             print(f"포트 {args.port}을(를) 열지 못함 ({exc.strerror}). 다른 감시 프로그램이 켜져 있거나 다른 프로그램이 쓰는 중. --port로 바꿔 주세요.", file=sys.stderr)
@@ -1549,6 +1706,9 @@ def cmd_watch(args) -> int:
     if not args.no_open:
         webbrowser.open(url)
 
+    if store.flow and not store.is_draft:
+        log(progress_line(store))
+    last_auto = 0.0
     try:
         while True:
             if store.reload_flow():
@@ -1556,10 +1716,15 @@ def cmd_watch(args) -> int:
                     log(f"흐름도 오류: {store.flow_error}")
                 elif store.flow and not store.is_draft:
                     log(f"흐름도 갱신 (current: {store.flow.get('current') or '없음'})")
+                    last_auto = 0.0   # 흐름도가 바뀌면 바로 저장
             enqueue_pending()
+            if time.time() - last_auto >= 5:   # 이해 표시 등 작은 변경도 몇 초 안에 파일로
+                last_auto = time.time()
+                autosave(store)
             time.sleep(args.interval)
     except KeyboardInterrupt:
-        log("감시 종료")
+        out = autosave(store)
+        log(f"감시 종료{f' · 마지막 상태 저장: {out}' if out else ''}")
         server.shutdown()
     return 0
 
