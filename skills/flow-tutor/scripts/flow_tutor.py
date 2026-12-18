@@ -33,7 +33,7 @@
   python3 flow_tutor.py done  <id> --what "…" --why "…" -e 파일:줄[:설명] … [--next <id>]
   python3 flow_tutor.py usage            정리 · 분석 세션 토큰 사용량 합계 (logs/usage.jsonl)
 
-  모든 명령에 --state-dir <폴더>를 주면 .flow-tutor 대신 그 폴더를 위치로 쓴다 (그 안에 <이름>.html · <이름>-data/)
+  모든 명령에 --state-dir <폴더>를 주면 프로젝트 안 flow-tutor/ 대신 그 폴더를 위치로 쓴다 (그 안에 <이름>.html · <이름>-data/)
   (프로젝트 저장소에 아무 파일도 만들면 안 될 때). 시작 화면에서 정한 위치는
   ~/.flow-tutor/projects.json 에 적어 두므로 다음부터는 붙이지 않아도 된다.
 """
@@ -407,14 +407,76 @@ def migrate_legacy(root: Path, place: Path) -> list[str]:
     return moved
 
 
+# 프로젝트 안에 둘 때의 폴더. Finder · 탐색기에서 바로 보이게 점 없이 쓴다 (예전 이름은 숨김 폴더 .flow-tutor)
+IN_PROJECT = "flow-tutor"
+OLD_IN_PROJECT = ".flow-tutor"
+GITIGNORE_LINE = f"/{IN_PROJECT}/"
+
+
+def in_project_dir(root: Path) -> Path:
+    return root.resolve() / IN_PROJECT
+
+
+def is_state_place(root: Path, place: Path) -> bool:
+    """이 폴더가 flow-tutor 결과 폴더인가 (같은 이름의 다른 폴더와 구분하려고)."""
+    root = root.resolve()
+    return place.is_dir() and (data_dir_of(root, place).is_dir() or html_path_of(root, place).is_file()
+                               or legacy_layout(place))
+
+
+def ensure_gitignore(root: Path) -> bool:
+    """프로젝트 .gitignore 에 /flow-tutor/ 를 넣는다 (이미 있으면 그대로). 넣었으면 True."""
+    gi = root.resolve() / ".gitignore"
+    try:
+        text = gi.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = ""
+    if any(line.strip() in (GITIGNORE_LINE, IN_PROJECT, IN_PROJECT + "/", "/" + IN_PROJECT) for line in text.splitlines()):
+        return False
+    add = ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") \
+        + f"# flow-tutor 결과 (흐름도 · 정리 페이지)\n{GITIGNORE_LINE}\n"
+    with gi.open("a", encoding="utf-8", newline="") as fh:
+        fh.write(add)
+    return True
+
+
+def migrate_hidden(root: Path) -> Path | None:
+    """예전 숨김 폴더 .flow-tutor/ 를 flow-tutor/ 로 옮긴다. 옮겼으면 새 경로."""
+    root = root.resolve()
+    old, new = root / OLD_IN_PROJECT, root / IN_PROJECT
+    if not old.is_dir():
+        return None
+    if new.exists():
+        log(f"주의: {old} 와 {new} 가 둘 다 있어 옮기지 않았어요. {old} 를 쓰고 있어요")
+        return None
+    replace_file(old, new)
+    inner = new / ".gitignore"   # 예전에 폴더 안에 두던 git 제외 파일 — 이제 프로젝트 .gitignore 가 맡는다
+    try:
+        if inner.read_text(encoding="utf-8").startswith("# flow-tutor 상태 폴더"):
+            inner.unlink()
+    except OSError:
+        pass
+    if ensure_gitignore(root):
+        log(f"프로젝트 .gitignore 에 {GITIGNORE_LINE} 를 넣었어요")
+    data = _pointers()
+    if data.get(str(root)) == str(old):
+        remember_state_dir(root, new)
+    log(f"결과 폴더를 보이는 폴더로 옮김: {old} → {new}")
+    return new
+
+
 def resolve_state_dir(root: Path, state_dir: str | None) -> tuple[str | None, bool]:
-    """(상태 폴더, 정해졌나). --state-dir > 적어 둔 위치 > 프로젝트 안 .flow-tutor 가 이미 있으면 그것."""
+    """(상태 폴더, 정해졌나). --state-dir > 적어 둔 위치 > 프로젝트 안 flow-tutor/ 가 이미 있으면 그것.
+    예전 숨김 폴더 .flow-tutor/ 는 watch 가 켤 때 옮긴다 (migrate_hidden). 그 전에는 그대로 읽는다."""
     if state_dir:
         return state_dir, True
     saved = _pointers().get(str(root.resolve()))
     if saved:
         return saved, True
-    return None, (root / ".flow-tutor").is_dir()
+    old = root.resolve() / OLD_IN_PROJECT   # 아직 안 옮겼거나, 둘 다 있어 못 옮긴 경우
+    if old.is_dir() and is_state_place(root, old):
+        return str(old), True
+    return None, is_state_place(root, in_project_dir(root))
 
 
 # ---------------------------------------------------------------- 저장소
@@ -431,7 +493,7 @@ class Store:
     def set_dir(self, state_dir: str | None) -> None:
         """상태 폴더를 (다시) 정한다. 시작 화면에서 위치를 고르면 바뀐다."""
         with self.lock:
-            self.place = Path(state_dir).expanduser().resolve() if state_dir else self.root / ".flow-tutor"
+            self.place = Path(state_dir).expanduser().resolve() if state_dir else self.root / IN_PROJECT
             data = data_dir_of(self.root, self.place)
             # 예전 배치(위치 바로 아래 flow.json)는 watch가 옮기기 전까지 그대로 읽는다
             self.dir = self.place if not data.exists() and legacy_layout(self.place) else data
@@ -941,6 +1003,8 @@ def scan_project(root: Path, limit: int = 20000) -> dict:
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".") and not d.startswith("Build")]
         rel_dir = Path(dirpath).relative_to(root)
+        if not rel_dir.parts and IN_PROJECT in dirnames and is_state_place(root, root / IN_PROJECT):
+            dirnames.remove(IN_PROJECT)
         depth = len(rel_dir.parts)
         in_doc_dir = any(p.lower() in DOC_DIRS for p in rel_dir.parts)
         for f in filenames:
@@ -1141,7 +1205,7 @@ class Controller:
             a["elapsed"] = int(time.time() - a.pop("started_ts"))
         info = {
             "stage": stage, "decided": self.decided, "root": str(st.root), "name": st.root.name,
-            "state_dir": str(st.place), "state_in_project": st.place == st.root / ".flow-tutor",
+            "state_dir": str(st.place), "state_in_project": st.place == st.root / IN_PROJECT,
             "default_out": str(Path.home() / "flow-tutor-state" / st.root.name),
             "scan": self.scan, "agents": {k: bool(shutil.which(v[0])) for k, v in AGENT_CMDS.items()},
             "agent": self.args.agent, "model": self.args.model or "", "custom_cmd": bool(self.args.agent_cmd),
@@ -1193,15 +1257,19 @@ class Controller:
                     if not raw or not target.is_absolute():
                         return 400, {"error": "프로젝트 밖 폴더는 절대 경로(/ 또는 ~ 로 시작)로 적어 주세요"}
                     target = target.resolve()
-                    if target == st.root or st.root in target.parents and target.name != ".flow-tutor":
+                    if target == st.root or st.root in target.parents and target.name != IN_PROJECT:
                         return 400, {"error": "「프로젝트 밖」인데 프로젝트 안 폴더예요"}
                 else:
-                    target = st.root / ".flow-tutor"
+                    target = st.root / IN_PROJECT
+                    if target.exists() and any(target.iterdir()) and not is_state_place(st.root, target):
+                        return 400, {"error": f"프로젝트에 다른 용도의 {IN_PROJECT} 폴더가 이미 있어요. 「프로젝트 밖」을 골라 주세요"}
                 target.mkdir(parents=True, exist_ok=True)
-                if target == st.root / ".flow-tutor" and data.get("gitignore", True):
-                    gi = target / ".gitignore"   # 프로젝트의 .gitignore는 건드리지 않고 이 폴더만 git에서 뺀다
-                    if not gi.exists():
-                        gi.write_text("# flow-tutor 상태 폴더: git에 올리지 않음\n*\n", encoding="utf-8")
+                if target == st.root / IN_PROJECT and data.get("gitignore", True):
+                    try:   # 프로젝트 .gitignore 에 /flow-tutor/ 한 줄 (이미 있으면 그대로)
+                        if ensure_gitignore(st.root):
+                            log(f"프로젝트 .gitignore 에 {GITIGNORE_LINE} 를 넣었어요")
+                    except OSError as exc:
+                        log(f".gitignore 를 고치지 못함: {exc}")
                 st.set_dir(str(target))
                 remember_state_dir(st.root, target)
                 self.decided = True
@@ -1685,8 +1753,10 @@ def cmd_watch(args) -> int:
         except OSError as exc:
             print(f"포트 {args.port}을(를) 열지 못함 ({exc.strerror}). 다른 감시 프로그램이 켜져 있거나 다른 프로그램이 쓰는 중. --port로 바꿔 주세요.", file=sys.stderr)
             return 1
+    if not args.state_dir and migrate_hidden(root):
+        state_dir, decided = resolve_state_dir(root, None)
     if decided:
-        place = Path(state_dir).expanduser().resolve() if state_dir else root.resolve() / ".flow-tutor"
+        place = Path(state_dir).expanduser().resolve() if state_dir else in_project_dir(root)
         moved = migrate_legacy(root.resolve(), place)
         if moved:
             log(f"자료 파일을 {data_dir_of(root.resolve(), place)} 로 모음: {', '.join(moved)}")
@@ -1777,7 +1847,7 @@ def main() -> int:
 
     def common(p):
         p.add_argument("--root", default=".", help="작업 중인 프로젝트 루트 (기본: 현재 폴더)")
-        p.add_argument("--state-dir", help="결과를 둘 위치 (기본: <root>/.flow-tutor). 그 안에 <프로젝트 이름>.html 과 <프로젝트 이름>-data/ 가 생김. 프로젝트에 파일을 만들면 안 될 때 밖으로")
+        p.add_argument("--state-dir", help="결과를 둘 위치 (기본: <root>/flow-tutor). 그 안에 <프로젝트 이름>.html 과 <프로젝트 이름>-data/ 가 생김. 프로젝트에 파일을 만들면 안 될 때 밖으로")
 
     p = sub.add_parser("init", help="상태 폴더와 학습 프로필 양식 만들기")
     common(p)

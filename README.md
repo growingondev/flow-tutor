@@ -68,7 +68,9 @@ flow-tutor watch
 
 ### 3. 시작 화면에서 고르기
 
-1. **정리 페이지를 둘 곳**: 「프로젝트 안」 또는 「프로젝트 밖」(회사 저장소처럼 파일을 만들면 안 될 때. 칸 옆 `…`를 누르면 폴더를 클릭해서 고를 수 있다)
+1. **정리 페이지를 둘 곳**: 「프로젝트 안」 또는 「프로젝트 밖」
+   - 프로젝트 안: 프로젝트 폴더 안에 **`flow-tutor` 폴더**가 생기고 결과가 전부 거기 저장된다. Finder · 탐색기에서 바로 보인다. 「git에 올리지 않기」를 켜 두면(기본) 프로젝트 `.gitignore`에 `/flow-tutor/` 한 줄이 들어가 git에는 올라가지 않는다 (이 한 줄은 `.gitignore` 변경으로 다음 커밋에 같이 들어간다)
+   - 프로젝트 밖: 회사 저장소처럼 프로젝트 파일을 건드리면 안 될 때. 칸 옆 `…`를 누르면 폴더를 클릭해서 고를 수 있다
 2. **학습 프로필**: 무엇을 배우고 싶은지, 이미 아는 것, 설명을 얼마나 길게 · 쉽게 받을지
 3. **정리 세션**: 0번에서 로그인해 둔 에이전트(Claude / Codex / Antigravity)와 모델
 4. **「흐름도 만들기」**를 누르고 기다린다. 프로젝트가 크면 몇 분 걸린다. 터미널에 30초마다 지난 시간이 찍힌다.
@@ -96,7 +98,7 @@ flow-tutor watch
 ### 7. 끝내기와 다시 보기
 
 - 2번 터미널 창에서 **Ctrl + C**를 누르면 끝난다. 끄기 직전 상태가 자동으로 저장된다.
-- 저장된 화면은 정리 페이지 위치에 있는 **`<프로젝트 이름>.html`** 파일이다. 더블클릭하면 브라우저에서 열린다 (보기 전용).
+- 저장된 화면은 정리 페이지 위치에 있는 **`<프로젝트 이름>.html`** 파일이다. 「프로젝트 안」이면 `내-프로젝트/flow-tutor/<프로젝트 이름>.html`. 더블클릭하면 브라우저에서 열린다 (보기 전용).
 - 다음에 이어서 하려면 같은 프로젝트 폴더에서 다시 `flow-tutor watch`만 치면 된다. 위치와 설정은 기억해 둔다.
 
 ### 잘 안 될 때
@@ -152,15 +154,24 @@ flow-tutor watch
 
 ## 상태 파일
 
-시작 화면에서 고른 **위치**: 프로젝트 안 `.flow-tutor/`(폴더 안 `.gitignore`로 git에서 뺌) 또는 프로젝트 밖 폴더.
+시작 화면에서 고른 **위치**: 프로젝트 안 `flow-tutor/` 또는 프로젝트 밖 폴더.
 `~/.flow-tutor/projects.json`에 위치를 적어 두어, 다음부터 그 프로젝트에서 `flow-tutor watch`만 켜도 찾아간다.
-위치 안에는 두 가지만 생긴다 (예: 프로젝트 폴더 이름이 `my-game`, 위치가 바탕화면일 때).
+위치 안에는 두 가지만 생긴다 (예: 프로젝트 폴더 이름이 `my-game`).
 
 ```
-~/Desktop/
-├── my-game.html      # 보기 전용 화면 (감시 프로그램 없이 열림). 정리 페이지가 끝날 때마다 · 감시 종료 때 자동으로 덮어씀
-└── my-game-data/     # 아래 자료 파일 전부 = 상태 폴더
+my-game/                   # 「프로젝트 안」일 때
+├── .gitignore             # 「git에 올리지 않기」면 /flow-tutor/ 한 줄을 넣음 (이미 있으면 그대로, 없으면 파일을 새로 만듦)
+└── flow-tutor/            # 보이는 폴더 (점으로 시작하지 않음)
+    ├── my-game.html       # 보기 전용 화면 (감시 프로그램 없이 열림). 정리 페이지가 끝날 때마다 · 감시 종료 때 자동으로 덮어씀
+    └── my-game-data/      # 아래 자료 파일 전부 = 상태 폴더
+
+~/Desktop/                 # 「프로젝트 밖」으로 바탕화면을 골랐을 때 — 프로젝트는 건드리지 않음
+├── my-game.html
+└── my-game-data/
 ```
+
+- 예전 버전이 만든 숨김 폴더 `.flow-tutor/`가 있으면, 새 버전의 `flow-tutor watch`를 켤 때 `flow-tutor/`로 옮기고 프로젝트 `.gitignore`에 `/flow-tutor/`를 넣는다 (예전에 폴더 안에 두던 `.gitignore`는 지움). 둘 다 있으면 옮기지 않고 `.flow-tutor/`를 그대로 쓴다
+- 프로젝트에 flow-tutor가 만들지 않은 `flow-tutor` 폴더가 이미 있으면 「프로젝트 안」을 쓸 수 없다 (「프로젝트 밖」을 고른다)
 
 예전처럼 자료 파일이 위치 바로 아래 흩어져 있으면, 새 버전의 `flow-tutor watch`를 켤 때 flow-tutor가 만든 파일만 `<이름>-data/`로 옮긴다 (같은 위치의 다른 파일은 건드리지 않음).
 
@@ -271,7 +282,7 @@ skills/flow-tutor/
 ├── scripts/flow_tutor.py        # 감시 프로그램 (watch · check · render · init)
 └── assets/viewer.html           # 시작 화면 + 흐름도 화면 (실시간 / 정지 화면 겸용)
 bin/flow-tutor                   # 짧은 명령
-examples/game-sample/            # 예시 프로젝트 (src/ + .flow-tutor/game-sample-data/flow.json · profile.md)
+examples/game-sample/            # 예시 프로젝트 (src/ + flow-tutor/game-sample-data/flow.json · profile.md)
 docs/structure.svg               # 구조도
 install.sh                       # 스킬 설치 (링크)
 install.ps1                      # 윈도우 스킬 설치 (폴더 연결 junction + flow-tutor.cmd)

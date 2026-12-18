@@ -1,11 +1,13 @@
 # 이 저장소에서 직접 flow-tutor를 켰을 때 생기는 상태
-/.flow-tutor/
+/flow-tutor/
 
 # 예시를 돌리면 생기는 파일 (flow.json·profile.md만 올린다)
-examples/*/.flow-tutor/pages/
-examples/*/.flow-tutor/logs/
-examples/*/.flow-tutor/state.json
-examples/*/.flow-tutor/flow.html
+examples/*/flow-tutor/*.html
+examples/*/flow-tutor/*-data/pages/
+examples/*/flow-tutor/*-data/logs/
+examples/*/flow-tutor/*-data/state.json
+examples/*/flow-tutor/*-data/config.json
+examples/*/flow-tutor/*-data/flow.draft.json
 
 __pycache__/
 .DS_Store

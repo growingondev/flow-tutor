@@ -250,10 +250,10 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
     <section class="step"><span class="num" id="n-where">2</span><div class="body"><h2>정리 페이지를 어디에 둘까요</h2>
       <div id="where-pick">
         <div class="radios">
-          <label class="radio"><input type="radio" name="where" value="in" checked><span>프로젝트 안<small>.flow-tutor 폴더 (안에 프로젝트이름.html 과 프로젝트이름-data/)</small></span></label>
+          <label class="radio"><input type="radio" name="where" value="in" checked><span>프로젝트 안<small>프로젝트 폴더 안 flow-tutor 폴더 (안에 프로젝트이름.html 과 프로젝트이름-data/)</small></span></label>
           <label class="radio"><input type="radio" name="where" value="out"><span>프로젝트 밖<small>회사 저장소처럼 파일을 만들면 안 될 때. 고른 폴더 안에 프로젝트이름.html 과 프로젝트이름-data/ 가 생겨요</small></span></label>
         </div>
-        <label class="check" id="gi-l" style="margin-top:12px"><input type="checkbox" id="f-gi" checked>git에 올리지 않기 (폴더 안에 .gitignore를 둬요. 프로젝트의 .gitignore는 건드리지 않아요)</label>
+        <label class="check" id="gi-l" style="margin-top:12px"><input type="checkbox" id="f-gi" checked>git에 올리지 않기 (프로젝트의 .gitignore에 /flow-tutor/ 한 줄을 넣어요. 이미 있으면 그대로)</label>
         <div class="pathrow hidden" id="state-row"><input class="inp mono" id="f-state" aria-label="정리 페이지를 둘 폴더"><button type="button" class="btn pick" id="f-pick" title="폴더 고르기" aria-label="폴더 고르기">…</button></div>
         <p class="hint hidden" id="f-pick-note" style="margin-top:8px"></p>
       </div>

@@ -15,7 +15,7 @@
 <text x="362" y="270" font-size="15" fill="#555">"이 노드 작업 중 / 완료" 기록</text>
 <!-- status file -->
 <rect x="175" y="289" width="350" height="60" rx="6" fill="#fff" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="350" y="316" text-anchor="middle" font-size="16" fill="#1f2328">📄 .flow-tutor/flow.json</text>
+<text x="350" y="316" text-anchor="middle" font-size="16" fill="#1f2328">📄 flow-tutor/flow.json</text>
 <text x="350" y="338" text-anchor="middle" font-size="15" fill="#6b7280">기획 흐름도 + 진행 상태</text>
 <path d="M350,349 L350,391" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
 <text x="362" y="376" font-size="15" fill="#555">바뀌면 알아챔</text>
@@ -38,7 +38,7 @@
 <path d="M230,680 L230,722" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
 <!-- pages -->
 <rect x="70" y="726" width="320" height="60" rx="6" fill="#fff" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="230" y="753" text-anchor="middle" font-size="16" fill="#1f2328">📄 .flow-tutor/pages/노드.md</text>
+<text x="230" y="753" text-anchor="middle" font-size="16" fill="#1f2328">📄 flow-tutor/pages/노드.md</text>
 <text x="230" y="775" text-anchor="middle" font-size="15" fill="#6b7280">+ 📄 profile.md 참고</text>
 <path d="M230,786 L230,836" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
 <text x="242" y="818" font-size="15" fill="#555">노드에 자동 연결</text>

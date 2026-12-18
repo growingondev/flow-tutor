@@ -21,7 +21,7 @@ description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만�
 
 1. 흐름도가 있는지 확인한다: `flow-tutor check` (명령이 없으면 `python3 <스킬>/scripts/flow_tutor.py check`)
    - 정상이면 끝에 **상태 폴더** 경로가 나온다. 이 대화 동안 그 폴더의 `flow.json`을 고친다.
-     경로를 짐작하지 말고 `check`가 알려 준 경로를 쓴다 (위치는 프로젝트 안 `.flow-tutor/` 또는 `~/.flow-tutor/projects.json`에 적힌 밖 폴더, 그 안의 `<프로젝트 이름>-data/`가 상태 폴더).
+     경로를 짐작하지 말고 `check`가 알려 준 경로를 쓴다 (위치는 프로젝트 안 `flow-tutor/` 또는 `~/.flow-tutor/projects.json`에 적힌 밖 폴더, 그 안의 `<프로젝트 이름>-data/`가 상태 폴더).
    - "flow.json이 아직 없어요"면 사용자에게 **다른 터미널**에서 감시 프로그램을 켜 달라고 안내하고 기다린다. 개발 세션이 직접 띄우지 않는다.
      ```bash
      flow-tutor watch      # 이 프로젝트 폴더에서. 명령이 없으면: python3 <스킬>/scripts/flow_tutor.py watch
