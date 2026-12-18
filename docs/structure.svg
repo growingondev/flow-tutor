@@ -48,5 +48,4 @@
 <text x="350" y="900" text-anchor="middle" font-size="15" fill="#374151">지금 작업 중인 노드가 빛남</text>
 <text x="350" y="923" text-anchor="middle" font-size="15" fill="#374151">끝났지만 아직 이해 안 한 노드는 안개(흐림)</text>
 <text x="350" y="946" text-anchor="middle" font-size="15" fill="#374151">노드 누르면 정리 페이지</text>
-<text x="350" y="1005" text-anchor="middle" font-size="15" fill="#6b7280">2차: 감시 프로그램과 정리 세션 사이에 AI 지휘 세션을 끼움</text>
 </svg>
