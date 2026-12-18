@@ -163,7 +163,19 @@ aside.panel.wide{width:640px}
 .tbl{position:absolute;width:176px;border-radius:10px;overflow:hidden;background:#121A1E;border:1px solid var(--line);opacity:.75;cursor:default}
 .tbl.mine{background:#14211F;border-color:#2F7A6E;opacity:1}
 .tbl[data-go]{cursor:pointer} .tbl[data-go]:hover{filter:brightness(1.15)}
-.tbl .th{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:13px}
+.tbl .th{display:flex;justify-content:space-between;align-items:center;gap:8px;height:42px;box-sizing:border-box;padding:0 12px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:13px}
+.tbl{transition:opacity .15s} .erd.hl .tbl:not(.on){opacity:.25} .erd.hl .tbl.on{opacity:1}
+.tbl .r.hot{background:rgba(127,178,255,.12);color:var(--text)}
+.erd svg.edges .ln{fill:none;stroke-width:1.6;transition:opacity .15s} .erd svg.edges .hit{fill:none;stroke:transparent;stroke-width:10;pointer-events:stroke;cursor:help}
+.erd svg.edges .end{transition:opacity .15s}
+.erd.hl svg.edges g.rel:not(.on){opacity:.12} .erd.hl svg.edges g.rel.on .ln{stroke-width:2.4}
+.memo{position:absolute;box-sizing:border-box;padding:10px 12px;border-radius:2px 10px 10px 2px;background:rgba(232,196,107,.07);border-left:2px solid #B89A4E;font-size:12.5px;line-height:19px;color:#D8CDA6;overflow:hidden;transition:opacity .15s}
+.memo b{display:block;font-family:var(--mono);font-size:11px;font-weight:600;color:#B89A4E;margin-bottom:4px}
+.memo.none{color:var(--muted);font-style:italic}
+.erd.hl .memo:not(.on){opacity:.25}
+.erdbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.memobtn{height:30px;padding:0 12px;border-radius:15px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:12px;font-weight:600}
+.memobtn[aria-pressed=true]{border-color:#B89A4E;color:#E8C46B;background:rgba(232,196,107,.08)}
 .tbl.mine .th{border-color:#2F5A55} .tbl .th span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tbl .th small{font-family:var(--sans);font-size:11px;font-weight:600;color:var(--fogt);white-space:nowrap} .tbl.mine .th small{color:var(--teal)}
 .tbl .r{display:flex;justify-content:space-between;align-items:center;gap:6px;height:24px;padding:0 12px;font-family:var(--mono);font-size:12px;color:var(--muted)}
 .tbl .r span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -628,77 +640,139 @@ function splitPage(src){ // 한 줄 요약은 제목 아래로 뺀다
 }
 
 /* ---------------- ERD (표 구조) ---------------- */
+// ERD 메모(표 설명) 켜고 끄기 — 브라우저에 기억
+const MEMO_KEY = "flow-tutor.erdMemo";
+let ERD_MEMO = false; try { ERD_MEMO = localStorage.getItem(MEMO_KEY) === "1"; } catch (e) {}
+// 선 색: 표 사이 관계를 구분하려고 몇 가지를 돌려 쓴다 (밝기를 낮춰 표 글자를 가리지 않게)
+const ERD_COLORS = ["#6E9BD8", "#4FB8A8", "#9B8CE0", "#C9A45C", "#D47FA6", "#7FB0C9", "#8FBF6A"];
+// 표 설명: 정리 페이지 「표 구조」 절의 「무엇을 담나」 칸에서 가져온다.
+// 그 표를 맡은 노드의 페이지를 먼저 보고, 없으면 그 표를 다룬 다른 노드의 페이지. 그래도 없으면 흐름도의 note
+function tableDescs(){
+  const out = {}, from = {};
+  const nodes = F.nodes.slice().sort((a, b) => ((b.tables || []).length > 0) - ((a.tables || []).length > 0));
+  for (const n of nodes){
+    const md = ((S.pages || {})[n.id] || {}).md; if (!md) continue;
+    const m = md.match(/^## 표 구조[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m); if (!m) continue;
+    for (const line of m[1].split("\n")){
+      const cells = line.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+      if (cells.length < 2 || /^-+$/.test(cells[0].replace(/:/g, "")) || cells[0] === "표") continue;
+      const name = cells[0].replace(/[`*]/g, "").trim(), desc = cells[1].replace(/`/g, "").replace(/\*\*/g, "").trim();
+      if (!F.tables[name] || !desc) continue;
+      const owns = F.tables[name].owner === n.id;
+      if (!out[name] || (owns && !from[name])){ out[name] = desc; from[name] = owns; }
+    }
+  }
+  for (const t of Object.values(F.tables)) if (!out[t.name] && t.note) out[t.name] = t.note;
+  return out;
+}
 function erdHTML(names, mine){
   // names: 그릴 표들, mine: 강조할 표 → 이름표 글자
-  // 오른쪽 창 너비에 맞춰 한 줄에 놓을 표 수와 표 너비를 정하고, 선은 표 사이 통로(세로) · 줄 사이 틈(가로)으로만 다닌다
+  // 칸에서 칸으로: FK 칸 줄 왼쪽에서 나와, 가리키는 표의 그 칸 줄 왼쪽으로 들어간다.
+  // 선은 표 왼쪽 세로 통로와 줄 사이 틈으로만 다니고, 선마다 자기 길(차선)을 가져 겹치지 않는다
   const T = names.map(n => F.tables[n]).filter(Boolean), has = new Set(T.map(t => t.name));
-  const refs = []; T.forEach(t => t.cols.forEach(c => { const p = c.ref && c.ref.split(".")[0]; if (p && has.has(p) && p !== t.name && !refs.some(r => r.from === t.name && r.to === p)) refs.push({from: t.name, to: p}); }));
+  const DESC = ERD_MEMO ? tableDescs() : {};
+  const colIdx = (t, cname) => { const i = t.cols.findIndex(c => c.name === cname); return i < 0 ? t.cols.findIndex(c => /PK/.test(c.key || "")) : i; };
+  const refs = [];
+  T.forEach(t => t.cols.forEach((c, ci) => { if (!c.ref) return; const [pt, pc] = c.ref.split(".");
+    if (!has.has(pt) || pt === t.name) return;
+    refs.push({from: t.name, to: pt, fc: ci, tc: Math.max(0, colIdx(F.tables[pt], pc)), label: `${t.name}.${c.name} → ${c.ref}`}); }));
   // 층: 다른 표를 가리키지 않는 표가 맨 위, 가리키는 표는 그 아래
   const lvl = {}; const depth = (n, seen = new Set()) => { if (n in lvl) return lvl[n]; if (seen.has(n)) return 0; seen.add(n);
     const ps = refs.filter(r => r.from === n).map(r => depth(r.to, seen) + 1); return lvl[n] = ps.length ? Math.max(...ps) : 0; };
   T.forEach(t => depth(t.name));
-  // 너비: 오른쪽 창 안쪽 너비 (안 보이면 기본)
   const pan = $("panel"), avail = Math.max(240, (pan && pan.clientWidth ? pan.clientWidth : 440) - 64 - 4);
   const longest = Math.max(10, ...T.map(t => Math.max(t.name.length + 6, ...t.cols.map(c => c.name.length + (c.key ? 5 : 0)))));
-  const LANE = 7, GXMIN = 28, TWMIN = 176;
+  const LANE = 10, GXMIN = 26, TWMIN = 176, MW = ERD_MEMO ? Math.max(120, Math.min(190, avail - 176 - 10 - 70)) : 0, MG = ERD_MEMO ? 10 : 0;
   const TWWANT = Math.min(300, Math.max(TWMIN, Math.round(longest * 7.8 + 28)));
-  const hOf = t => 42 + 24*t.cols.length + 10;
+  const HEAD = 42, ROW = 24, hOf = t => 1 + HEAD + ROW*t.cols.length + 10;
   const byLvl = []; T.forEach(t => (byLvl[lvl[t.name]] ||= []).push(t));
-  // 한 줄 표 수(per) · 표 너비(TW)로 배치를 만든다. 통로는 지나가는 선 수만큼 넓어지므로 다 만든 뒤 너비를 재 본다
+  // 같은 칸으로 들어가는 선은 도착 표 왼쪽 통로에서 한 줄기(trunk)로 합쳐 화살표 하나로 들어간다
+  const tkey = r => r.to + "." + r.tc;
   function lay(per, TW){
-    // 칸 정하기: 층마다 per 개씩 줄을 나누고, 줄 안에서는 가운데로 (칸 번호는 정수라 세로 통로가 늘 표 사이에 온다)
     const lines = []; byLvl.filter(Boolean).forEach(r => { for (let i = 0; i < r.length; i += per) lines.push(r.slice(i, i + per)); });
     const cell = {}; lines.forEach((row, ri) => { const c0 = Math.floor((per - row.length) / 2); row.forEach((t, i) => cell[t.name] = {row: ri, col: c0 + i}); });
-    // 선마다 통로 고르기: 세로 통로(g: 0 ~ per, 칸 c 의 왼쪽이 g=c), 출발 줄 위 틈, 도착 줄 아래 틈
-    const gutN = Array(per + 1).fill(0), gapTop = {}, gapBot = {}, plan = [];
-    refs.forEach(r => { const A = cell[r.from], B = cell[r.to];
-      if (A.row <= B.row){ plan.push({r, loop: true}); return; }
-      const down = (gapTop[B.row + 1] = (gapTop[B.row + 1] || 0) + 1) - 1;
-      if (A.row === B.row + 1){ plan.push({r, direct: true, down}); return; }   // 바로 아래 줄: 틈 하나로 바로
-      // 도착 표 옆 통로: 출발 표가 오른쪽이면 오른쪽, 왼쪽이면 왼쪽, 같은 칸이면 선이 덜 지나가는 쪽
-      const g = A.col > B.col ? B.col + 1 : A.col < B.col ? B.col : (gutN[B.col] < gutN[B.col + 1] ? B.col : B.col + 1);
-      plan.push({r, g, gl: gutN[g]++, up: (gapBot[A.row] = (gapBot[A.row] || 0) + 1) - 1, down});
-    });
-    // 틈 · 통로 크기: 지나가는 선 수에 맞춰 넓힌다
-    const GX = Math.max(GXMIN, 16 + LANE * Math.max(0, ...gutN));
-    const gapH = i => Math.max(56, 28 + LANE * ((gapTop[i] || 0) + (gapBot[i] || 0)));
+    // 줄 사이 틈의 가로 차선: 출발 칸과 도착 칸이 다르면 출발 줄 바로 위(도착이 아래면 바로 아래) 틈을 지나간다
+    const gapN = {}, plan = refs.map(r => { const A = cell[r.from], B = cell[r.to], q = {r, ga: A.col, gb: B.col};
+      if (A.col !== B.col){ q.gap = B.row > A.row ? A.row + 1 : A.row; q.lg = (gapN[q.gap] = (gapN[q.gap] || 0) + 1) - 1; }
+      return q; });
+    const gapH = i => Math.max(40, 24 + LANE * (gapN[i] || 0));
     const rowH = lines.map(row => Math.max(...row.map(hOf)));
-    const rowY = []; let y = 0; lines.forEach((_, i) => { if (i) y += gapH(i); rowY[i] = y; y += rowH[i]; });
-    return {per, TW, lines, cell, gutN, plan, GX, rowH, rowY, W: per*TW + (per + 1)*GX, H: y + 12};
+    const rowY = []; let y = 0; lines.forEach((_, i) => { if (i || gapN[0]) y += gapH(i); rowY[i] = y; y += rowH[i]; });
+    // 세로 차선: 통로마다 세로 구간(줄기 · 출발 선)을 겹치지 않는 차선에 나눠 담는다 (겹치지 않으면 같은 차선을 함께 쓴다)
+    const yTop = name => rowY[cell[name].row];
+    const rowMid = (name, ci) => yTop(name) + 1 + HEAD + ROW*ci + ROW/2;
+    const gapY = (i, k) => rowY[i] - gapH(i) + 12 + k * LANE;
+    const trunks = {};
+    plan.forEach(q => { const r = q.r, k = tkey(r);
+      q.y1 = rowMid(r.from, r.fc);
+      q.join = q.gap === undefined ? q.y1 : gapY(q.gap, q.lg);
+      const T = trunks[k] ||= {k, to: r.to, g: q.gb, y2: rowMid(r.to, r.tc), ys: [], rels: []};
+      T.ys.push(q.join); T.rels.push(q); });
+    const segs = [];   // {g, a, b, set(lane)}
+    Object.values(trunks).forEach(T => { T.a = Math.min(T.y2, ...T.ys); T.b = Math.max(T.y2, ...T.ys); segs.push({g: T.g, a: T.a, b: T.b, o: T, trunk: true}); });
+    plan.forEach(q => { if (q.gap !== undefined) segs.push({g: q.ga, a: Math.min(q.y1, q.join), b: Math.max(q.y1, q.join), o: q}); });
+    const used = {};   // g → [[ [a,b], ...] per lane]
+    segs.sort((p, q) => (q.trunk - p.trunk) || (p.a - q.a));
+    segs.forEach(sg => { const L = used[sg.g] ||= []; let k = 0;
+      while (L[k] && L[k].some(([a, b]) => sg.a < b + 8 && a < sg.b + 8)) k++;
+      (L[k] ||= []).push([sg.a, sg.b]); sg.o.lane = k; });
+    const laneMax = Math.max(0, ...Object.values(used).map(L => L.length));
+    const GX = Math.max(GXMIN, 14 + LANE * laneMax);
+    const BW = TW + MG + MW;                                               // 한 칸 = 표 + 메모
+    return {per, TW, BW, cell, plan, trunks, GX, rowY, W: per*(BW + GX) + 8, H: y + 12};
   }
-  // 창에 들어오는 배치 중: 이름이 잘 보이는 너비(원하는 너비와 최소의 중간 이상)에서 한 줄에 표가 가장 많은 것.
-  // 그런 게 없으면 최소 너비로라도 한 줄에 가장 많이. 그래도 안 들어가면 한 줄에 하나 (가로로 넘침)
-  const maxPer = Math.max(1, Math.floor((avail - GXMIN) / (TWMIN + GXMIN))), okTW = Math.floor((TWWANT + TWMIN) / 2);
+  const maxPer = Math.max(1, Math.floor((avail - 8) / (TWMIN + MG + MW + GXMIN))), okTW = Math.floor((TWWANT + TWMIN) / 2);
   const widest = per => { for (let TW = TWWANT; TW >= TWMIN; TW -= 8){ const c = lay(per, TW); if (c.W <= avail) return c; } return null; };
   const fits = []; for (let per = maxPer; per >= 1; per--){ const c = widest(per); if (c) fits.push(c); }
   const L = fits.find(c => c.TW >= okTW) || fits[0] || lay(1, TWMIN);
-  const {per, TW, cell, gutN, plan, GX, rowH, rowY, W, H} = L;
-  const colX = c => GX + c*(TW + GX), gutX = (g, k) => colX(g) - GX/2 + (k - (gutN[g] - 1)/2) * LANE;
-  const boxes = {}; T.forEach(t => { const c = cell[t.name]; boxes[t.name] = {x: colX(c.col), y: rowY[c.row], w: TW, h: hOf(t)}; });
-  // 같은 변에 여러 선이면 나눠 붙인다
-  const outN = {}, inN = {}, outI = {}, inI = {};
-  refs.forEach(r => { outN[r.from] = (outN[r.from] || 0) + 1; inN[r.to] = (inN[r.to] || 0) + 1; });
-  plan.sort((p, q) => (p.g ?? -1) - (q.g ?? -1) || boxes[p.r.to].x - boxes[q.r.to].x);
-  const paths = plan.map(p => { const r = p.r, A = boxes[r.from], B = boxes[r.to];
-    const ax = A.x + A.w * ((outI[r.from] = (outI[r.from] || 0) + 1) / (outN[r.from] + 1)), bx = B.x + B.w * ((inI[r.to] = (inI[r.to] || 0) + 1) / (inN[r.to] + 1));
-    const by = B.y + B.h;
-    let pts;
-    if (p.loop) pts = [[A.x, A.y + 20], [A.x - GX/2 + 4, A.y + 20], [A.x - GX/2 + 4, by + 14], [bx, by + 14], [bx, by + 2]];
-    else {
-      const rb = cell[r.to].row;
-      const yUp = A.y - 14 - LANE * p.up;                                   // 출발 표 바로 위 틈 (아래에서 위로 쌓음)
-      const yDn = rowY[rb] + rowH[rb] + 14 + LANE * p.down;                 // 도착 줄 바로 아래 틈 (위에서 아래로 쌓음)
-      const gx = p.direct ? 0 : gutX(p.g, p.gl);
-      pts = p.direct ? [[ax, A.y], [ax, yDn], [bx, yDn], [bx, by + 2]]
-        : [[ax, A.y], [ax, yUp], [gx, yUp], [gx, yDn], [bx, yDn], [bx, by + 2]];
-    }
-    return `<path d="M${pts.map(q => q.map(v => Math.round(v*10)/10).join(",")).join(" L")}" marker-end="url(#erdah)"><title>${esc(r.from)} → ${esc(r.to)}</title></path>`; });
-  let h = `<div class="erd" style="width:${W}px;height:${H}px;--tw:${TW}px"><svg class="edges" width="${W}" height="${H}"><defs><marker id="erdah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7FB2FF"/></marker></defs><g style="stroke:#4F6A86">${paths.join("")}</g></svg>`;
+  const {TW, BW, cell, plan, trunks, GX, rowY, W, H} = L;
+  const colX = c => GX + c*(BW + GX);
+  const laneX = (g, k) => colX(g) - 8 - k * LANE;                        // 표에 가까운 쪽부터
+  const boxes = {}; T.forEach(t => { const c = cell[t.name]; boxes[t.name] = {x: colX(c.col), y: rowY[c.row], h: hOf(t)}; });
+  // 색: 도착 칸(줄기)마다 하나
+  const tlist = Object.values(trunks); tlist.forEach((T, i) => T.color = i % ERD_COLORS.length);
+  const markers = ERD_COLORS.map((c, i) => `<marker id="erdah${i}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join("");
+  const D = pts => "M" + pts.map(p => p.map(v => Math.round(v*10)/10).join(",")).join(" L");
+  const paths = [];
+  tlist.forEach(T => { const c = ERD_COLORS[T.color], xT = laneX(T.g, T.lane), B = boxes[T.to];
+    const d = D([[xT, T.a === T.y2 ? T.b : T.a], [xT, T.y2], [B.x - 1, T.y2]]);
+    const d2 = T.a < T.y2 && T.b > T.y2 ? D([[xT, T.b], [xT, T.y2]]) : "";
+    const dots = T.rels.length > 1 ? T.ys.map(y => `<circle cx="${xT}" cy="${y}" r="2.6" fill="${c}"/>`).join("") : "";   // 합류점
+    paths.push(`<g class="rel trunk" data-to="${esc(T.to)}" data-tc="${T.k.split(".").pop()}" data-k="${esc(T.k)}"><path class="ln" d="${d}" stroke="${c}" marker-end="url(#erdah${T.color})"/>${d2 ? `<path class="ln" d="${d2}" stroke="${c}"/>` : ""}${dots}<path class="hit" d="${d}"><title>${esc(T.k)} ← ${esc(T.rels.map(q => q.r.from + "." + F.tables[q.r.from].cols[q.r.fc].name).join(", "))}</title></path></g>`); });
+  plan.forEach(q => { const r = q.r, A = boxes[r.from], T = trunks[tkey(r)], c = ERD_COLORS[T.color], xT = laneX(T.g, T.lane);
+    const pts = q.gap === undefined ? [[A.x, q.y1], [xT, q.y1]] : (() => { const xa = laneX(q.ga, q.lane); return [[A.x, q.y1], [xa, q.y1], [xa, q.join], [xT, q.join]]; })();
+    const d = D(pts);
+    paths.push(`<g class="rel" data-from="${esc(r.from)}" data-to="${esc(r.to)}" data-fc="${r.fc}" data-tc="${r.tc}" data-k="${esc(tkey(r))}"><path class="ln" d="${d}" stroke="${c}"/><circle class="end" cx="${A.x - 3}" cy="${q.y1}" r="2.6" fill="${c}"/><path class="hit" d="${d}"><title>${esc(r.label)}</title></path></g>`); });
+  let h = `<div class="erd" style="width:${W}px;height:${H}px"><svg class="edges" width="${W}" height="${H}"><defs>${markers}</defs>${paths.join("")}</svg>`;
   for (const t of T){ const b = boxes[t.name], tag = mine[t.name], owner = F.byId[t.owner];
-    h += `<div class="tbl${tag ? " mine" : ""}" style="left:${b.x}px;top:${b.y}px;width:${TW}px"${tag ? "" : ` data-go="${esc(t.owner)}" title="${esc(owner.label)} 노드로 이동"`}><div class="th"><span title="${esc(t.note || t.name)}">${esc(t.name)}</span><small>${esc(tag || "다른 노드")}</small></div>${t.cols.map(c => `<div class="r" title="${esc([c.note, c.ref && "→ " + c.ref].filter(Boolean).join(" "))}"><span>${esc(c.name)}</span>${c.key ? `<b class="${/PK/.test(c.key) ? "pk" : "fk"}">${esc(c.key)}</b>` : ""}</div>`).join("")}<div style="height:10px"></div></div>`; }
+    h += `<div class="tbl${tag ? " mine" : ""}" data-t="${esc(t.name)}" style="left:${b.x}px;top:${b.y}px;width:${TW}px"${tag ? "" : ` data-go="${esc(t.owner)}" title="${esc(owner.label)} 노드로 이동"`}><div class="th"><span title="${esc(t.note || t.name)}">${esc(t.name)}</span><small>${esc(tag || "다른 노드")}</small></div>${t.cols.map((c, ci) => `<div class="r" data-ci="${ci}" title="${esc([c.note, c.ref && "→ " + c.ref].filter(Boolean).join(" "))}"><span>${esc(c.name)}</span>${c.key ? `<b class="${/PK/.test(c.key) ? "pk" : "fk"}">${esc(c.key)}</b>` : ""}</div>`).join("")}<div style="height:10px"></div></div>`;
+    if (ERD_MEMO){ const d = DESC[t.name];
+      h += `<div class="memo${d ? "" : " none"}" data-t="${esc(t.name)}" style="left:${b.x + TW + MG}px;top:${b.y}px;width:${MW}px;max-height:${b.h}px" title="${esc(d || "정리 페이지 「표 구조」에 이 표 설명이 아직 없어요. 이 표를 다루는 노드가 정리되면 채워져요")}"><b>${esc(t.name)}</b>${d ? esc(d) : "설명 없음"}</div>`; }
+  }
   return h + `</div>`;
 }
-const ERD_LEG = `<span class="erdleg"><span><b class="pk">PK</b> 기본 키</span><span><b class="fk">FK</b> 다른 표를 가리킴 (화살표 쪽)</span></span>`;
+// ERD 위 줄: 표 수 · 범례 · 메모 버튼
+const erdBar = title => `<h3 class="erdbar" style="justify-content:space-between"><span>${title}</span><span class="erdbar">${ERD_LEG}<button type="button" class="memobtn" data-memo aria-pressed="${ERD_MEMO}">메모 ${ERD_MEMO ? "끄기" : "보기"}</button></span></h3>`;
+// 표 · 선에 마우스를 올리면 그 관계만 밝게
+function wireErd(root){
+  root.querySelectorAll("[data-memo]").forEach(b => b.onclick = () => { ERD_MEMO = !ERD_MEMO; try { localStorage.setItem(MEMO_KEY, ERD_MEMO ? "1" : "0"); } catch (e) {} renderPanel(); });
+  root.querySelectorAll(".erd").forEach(erd => {
+    const clear = () => { erd.classList.remove("hl"); erd.querySelectorAll(".on,.hot").forEach(x => x.classList.remove("on", "hot")); };
+    const gs = [...erd.querySelectorAll("g.rel:not(.trunk)")], trunks = [...erd.querySelectorAll("g.trunk")];
+    const lit = (t, ci) => { erd.querySelectorAll(`[data-t="${CSS.escape(t)}"]`).forEach(x => x.classList.add("on"));
+      if (ci !== undefined){ const row = erd.querySelector(`.tbl[data-t="${CSS.escape(t)}"] .r[data-ci="${ci}"]`); row && row.classList.add("hot"); } };
+    // 관계(선) 몇 개를 밝힌다: 출발 칸 · 도착 칸 · 합류하는 줄기까지
+    const mark = rels => { clear(); erd.classList.add("hl");
+      rels.forEach(g => { g.classList.add("on"); trunks.filter(t => t.dataset.k === g.dataset.k).forEach(t => t.classList.add("on"));
+        lit(g.dataset.from, g.dataset.fc); lit(g.dataset.to, g.dataset.tc); }); };
+    erd.querySelectorAll(".tbl, .memo").forEach(el => { const t = el.dataset.t;
+      el.addEventListener("mouseenter", () => { mark(gs.filter(g => g.dataset.from === t || g.dataset.to === t)); lit(t); });
+      el.addEventListener("mouseleave", clear); });
+    gs.forEach(g => { const hit = g.querySelector(".hit"); hit.addEventListener("mouseenter", () => mark([g])); hit.addEventListener("mouseleave", clear); });
+    trunks.forEach(t => { const hit = t.querySelector(".hit"); hit.addEventListener("mouseenter", () => mark(gs.filter(g => g.dataset.k === t.dataset.k))); hit.addEventListener("mouseleave", clear); });
+  });
+}
+const ERD_LEG = `<span class="erdleg"><span><b class="pk">PK</b> 기본 키</span><span><b class="fk">FK</b> 다른 표의 칸을 가리킴 (● 에서 나가 ▶ 로 들어감)</span></span>`;
 function nodeTables(n){
   // 이 노드가 맡거나 쓰는 표 + 그 표가 가리키는 표
   const mine = {};
@@ -719,11 +793,12 @@ function renderPanel(){
     panelFor = "#erd"; p.classList.add("wide");
     const names = Object.keys(F.tables);
     p.innerHTML = `<div class="pscroll"><div><div class="pills"><span class="pill o">전체 데이터 구조</span></div><h2 class="ptitle">데이터 구조 (ERD)</h2><p class="psum">흐름도에 적힌 표 ${names.length}개를 한 장에 모았습니다. 표를 누르면 그 표를 맡은 노드로 갑니다.</p></div>
-      <div class="sec"><h3 style="display:flex;justify-content:space-between">표 ${names.length}개 ${ERD_LEG}</h3>${erdHTML(names, {})}</div>
+      <div class="sec">${erdBar(`표 ${names.length}개`)}${erdHTML(names, {})}</div>
       <div class="sec"><h3>표를 쓰는 노드</h3><ul class="conn">${names.map(t => `<li><span class="k" style="width:140px;font-family:var(--mono);font-size:12.5px;color:#CFE0E4;overflow:hidden;text-overflow:ellipsis">${esc(t)}</span><span>${(F.users[t] || []).map(([id, how]) => `<a data-sel="${esc(id)}">${esc(shortName(F.byId[id].label))}</a> <span class="l">${how === "own" ? "맡음" : how === "write" ? "씀" : "읽음"}</span>`).join(", ")}</span></li>`).join("")}</ul></div></div>
       <div class="pfoot"><button class="btn grow" id="erd-close">닫기</button></div>`;
     p.querySelectorAll("[data-sel],[data-go]").forEach(a => a.onclick = () => { ST.erdOpen = false; select(a.dataset.sel || a.dataset.go, ST.view !== "full"); });
     $("erd-close").onclick = () => { ST.erdOpen = false; renderPanel(); };
+    wireErd(p);
     p.querySelector(".pscroll").scrollTop = keep || 0;
     return;
   }
@@ -743,7 +818,7 @@ function renderPanel(){
   else if (s === "sum") h += `<div class="note sum">${pg0.job.status === "running" ? "정리 세션이 이 노드의 페이지를 쓰고 있어요. 다 되면 바로 여기에 나타나요." : "정리 차례를 기다리는 중이에요."}</div>`;
   if (bad) h += `<div class="note bad">정리 세션이 실패했어요: ${esc(pg0.job.error || "")}<br>노드 내용이 바뀌거나 감시 프로그램을 다시 켜면 다시 시도해요.</div>`;
   const tb = nodeTables(n), ownsTables = (n.tables || []).length > 0;
-  if (ownsTables) h += `<div class="sec"><h3 style="display:flex;justify-content:space-between;gap:12px">데이터 구조 ${ERD_LEG}</h3>${erdHTML(tb.names, tb.mine)}</div>`;
+  if (ownsTables) h += `<div class="sec">${erdBar("데이터 구조")}${erdHTML(tb.names, tb.mine)}</div>`;
   else if ((n.uses_tables || []).some(u => F.tables[u.table])) h += `<div class="sec"><h3>쓰는 표</h3><ul class="conn">${n.uses_tables.filter(u => F.tables[u.table]).map(u => `<li><span class="k">${u.how === "write" ? "씀" : "읽음"}</span><span><code>${esc(u.table)}</code> <span class="l">— 맡은 노드</span> <a data-sel="${esc(F.tables[u.table].owner)}">${esc(shortName(F.byId[F.tables[u.table].owner].label))}</a></span></li>`).join("")}</ul></div>`;
   if (pg){
     const ck = pg0.checks || [], okN = ck.filter(c => c.ok).length, badC = ck.filter(c => !c.ok);
@@ -759,6 +834,7 @@ function renderPanel(){
   if (ownsTables) p.classList.add("wide");
   p.querySelector(".pscroll").scrollTop = keep || 0;
   p.querySelectorAll("[data-sel],.tbl[data-go]").forEach(a => a.onclick = () => select(a.dataset.sel || a.dataset.go, ST.view === "flow"));
+  wireErd(p);
   $("p-ok") && ($("p-ok").onclick = () => setUnderstood(n.id, true));
   $("p-un") && ($("p-un").onclick = () => setUnderstood(n.id, false));
   $("p-next") && ($("p-next").onclick = () => { const order = F.nodes.map(x => x.id), i = order.indexOf(n.id);
