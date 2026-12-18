@@ -65,6 +65,38 @@ ANALYZE_RULES = SKILL_DIR / "references" / "analyze.md"
 FLOW_SCHEMA = SKILL_DIR / "references" / "flow-schema.md"
 POINTERS = Path(os.environ.get("FLOW_TUTOR_HOME") or Path.home() / ".flow-tutor") / "projects.json"   # 프로젝트 → 상태 폴더 (프로젝트 밖에 둔 경우를 찾으려고)
 PROFILE_TEMPLATE = SKILL_DIR / "references" / "profile-template.md"
+IS_WINDOWS = os.name == "nt"
+
+
+def replace_file(src, dst) -> None:
+    """os.replace. 윈도우는 다른 쪽(화면 서버 · 백신 등)이 파일을 잠깐 열고 있으면 실패하므로 몇 번 다시 시도한다."""
+    for attempt in range(10):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if not IS_WINDOWS or attempt == 9:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
+def resolve_cmd(cmd: list[str]) -> list[str]:
+    """명령 이름을 실제 실행 파일 경로로 바꾼다. 윈도우는 npm 으로 깐 codex · claude 가 codex.cmd 같은
+    파일이라 이름만으로는 실행되지 않는다. 못 찾으면 그대로 두어 FileNotFoundError 가 나게 한다."""
+    found = shutil.which(cmd[0]) if cmd else None
+    return [found, *cmd[1:]] if found else list(cmd)
+
+
+def split_cmd(text: str) -> list[str]:
+    """--agent-cmd 문자열을 나눈다. 윈도우 경로(C:\\...)의 역슬래시가 사라지지 않게 윈도우는 따로 처리한다."""
+    if not IS_WINDOWS:
+        return shlex.split(text)
+    parts = shlex.split(text, posix=False)
+    return [x[1:-1] if len(x) >= 2 and x[0] == x[-1] and x[0] in "\"'" else x for x in parts]
+
+
+# 정리 · 분석 세션과 주고받는 글자는 UTF-8 로 고정 (한국어 윈도우 기본값 cp949 로 깨지지 않게)
+AGENT_IO = {"text": True, "encoding": "utf-8", "errors": "replace"}
 
 VALID_STATUS = {"todo", "current", "done"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -315,7 +347,7 @@ def remember_state_dir(root: Path, state_dir: Path) -> None:
     POINTERS.parent.mkdir(parents=True, exist_ok=True)
     tmp = POINTERS.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, POINTERS)
+    replace_file(tmp, POINTERS)
 
 
 # 상태 폴더(사용자가 고른 위치) 안의 배치:
@@ -353,7 +385,7 @@ def migrate_legacy(root: Path, place: Path) -> list[str]:
     moved = []
     for name in DATA_FILES:
         if (place / name).is_file():
-            os.replace(place / name, data / name)
+            replace_file(place / name, data / name)
             moved.append(name)
     rules = {"pages": lambda f: f.suffix == ".md" and f.stem in ids,
              "logs": lambda f: f.suffix == ".log" and (f.stem in ids or f.stem.startswith("analyze-"))}
@@ -366,7 +398,7 @@ def migrate_legacy(root: Path, place: Path) -> list[str]:
             continue
         (data / sub).mkdir(exist_ok=True)
         for f in files:
-            os.replace(f, data / sub / f.name)
+            replace_file(f, data / sub / f.name)
         moved.append(f"{sub}/ {len(files)}개")
         try:
             src.rmdir()   # 비었을 때만 지워진다
@@ -428,7 +460,7 @@ class Store:
         self.dir.mkdir(parents=True, exist_ok=True)
         tmp = self.config_path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, self.config_path)
+        replace_file(tmp, self.config_path)
 
     # state.json: {"pages": {id: {...}}, "understood": {id: true}, "jobs": {id: {...}}}
     def _load_state(self) -> dict:
@@ -446,7 +478,7 @@ class Store:
             self.dir.mkdir(parents=True, exist_ok=True)
             tmp = self.state_path.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(self.state, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(tmp, self.state_path)
+            replace_file(tmp, self.state_path)
             self.version += 1
 
     def reload_flow(self) -> bool:
@@ -549,7 +581,7 @@ class Store:
             out.parent.mkdir(parents=True, exist_ok=True)
             tmp = out.with_name(out.name + ".tmp")
             tmp.write_text(html, encoding="utf-8")
-            os.replace(tmp, out)
+            replace_file(tmp, out)
             if out == self.html_path:
                 self.state["saved"] = {"at": snap["saved_at"], "sig": self.content_sig(snap)}
                 self.save_state()
@@ -626,7 +658,7 @@ def build_prompt(store: Store, node: dict) -> str:
 
 def agent_command(args) -> list[str]:
     if args.agent_cmd:
-        return shlex.split(args.agent_cmd)
+        return split_cmd(args.agent_cmd)
     cmd = list(AGENT_CMDS[args.agent])
     model = args.model or DEFAULT_MODEL.get(args.agent)
     if model:
@@ -719,7 +751,8 @@ def run_agent(args, prompt: str, root: Path, timeout: int) -> AgentRun:
     agent = None if args.agent_cmd else args.agent
     t0 = time.time()
     if args.agent_cmd or args.agent != "antigravity":
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=root, timeout=timeout)
+        proc = subprocess.run(resolve_cmd(cmd), input=prompt, capture_output=True, cwd=root, timeout=timeout,
+                              **AGENT_IO)
         return AgentRun(proc, shlex.join(cmd), agent, time.time() - t0)
     tmp = Path(tempfile.mkdtemp(prefix="flow-tutor-agy-"))
     try:
@@ -727,14 +760,15 @@ def run_agent(args, prompt: str, root: Path, timeout: int) -> AgentRun:
                 "지금 실행 폴더는 빈 임시 폴더다. 코드는 위 프로젝트 폴더에서 읽는다. "
                 "출력에 적는 파일 경로는 모두 프로젝트 폴더 기준 상대 경로로 적는다.\n\n")
         text = head + prompt
-        if len(text.encode("utf-8")) > AGY_PROMPT_ARG_MAX:
+        # 윈도우는 명령줄 길이 제한(약 3만 2천 자)과 줄바꿈 문제가 있어 늘 파일로 넘긴다
+        if IS_WINDOWS or len(text.encode("utf-8")) > AGY_PROMPT_ARG_MAX:
             (tmp / "prompt.md").write_text(text, encoding="utf-8")
             text = (f"{tmp / 'prompt.md'} 파일을 끝까지 읽고 그 안의 지시를 그대로 따른다. "
                     "최종 출력 형식도 그 파일에 적힌 대로 한다.")
         full = cmd + ["--settings", agy_settings(root), "--print", text]
         shown = shlex.join(cmd + ["--settings", "<읽기 전용 설정>", "--print", f"<프롬프트 {len(text)}자>"])
-        proc = subprocess.run(full, capture_output=True, text=True, cwd=tmp, timeout=timeout,
-                              stdin=subprocess.DEVNULL)
+        proc = subprocess.run(resolve_cmd(full), capture_output=True, cwd=tmp, timeout=timeout,
+                              stdin=subprocess.DEVNULL, **AGENT_IO)
         return AgentRun(proc, shown, agent, time.time() - t0)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1065,7 +1099,8 @@ def pick_folder_dialog(start: str) -> tuple[str | None, str | None]:
                     return None, None
                 return None, f"폴더 선택 창을 열지 못했어요 ({r.stderr.strip()[:200]}). 경로를 직접 입력해 주세요."
         else:
-            r = subprocess.run([sys.executable, "-c", _TK_PICK, first], capture_output=True, text=True, timeout=PICK_TIMEOUT)
+            r = subprocess.run([sys.executable, "-c", _TK_PICK, first], capture_output=True, timeout=PICK_TIMEOUT,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"}, **AGENT_IO)
             if r.returncode != 0:
                 return None, "폴더 선택 창을 열지 못했어요 (tkinter를 쓸 수 없는 환경). 경로를 직접 입력해 주세요."
     except FileNotFoundError:
@@ -1230,7 +1265,7 @@ class Controller:
                 flow["updated"] = now()
                 tmp = st.flow_path.with_suffix(".json.tmp")
                 tmp.write_text(json.dumps(flow, ensure_ascii=False, indent=2), encoding="utf-8")
-                os.replace(tmp, st.flow_path)
+                replace_file(tmp, st.flow_path)
                 st.draft_path.unlink(missing_ok=True)
                 log("초안을 확인받아 flow.json으로 저장 → 끝난 노드 정리 시작")
                 return 200, {"ok": True}
@@ -1307,7 +1342,7 @@ class Controller:
                 flow["updated"] = now()
                 tmp = st.draft_path.with_suffix(".json.tmp")
                 tmp.write_text(json.dumps(flow, ensure_ascii=False, indent=2), encoding="utf-8")
-                os.replace(tmp, st.draft_path)
+                replace_file(tmp, st.draft_path)
                 self.analysis = {"status": "idle"}
                 done = sum(1 for n in flow["nodes"] if n.get("status") == "done")
                 log(f"흐름도 초안 완성 ({elapsed(t0)}): 노드 {len(flow['nodes'])}개 (완료 {done}개) — 화면에서 확인하고 「이대로 시작」을 눌러 주세요")
@@ -1450,7 +1485,7 @@ def _save_flow(store: "Store", flow: dict) -> bool:
         return False
     tmp = store.flow_path.with_suffix(".json.tmp")   # 감시 프로그램이 쓰는 도중의 파일을 읽지 않게 바꿔치기
     tmp.write_text(json.dumps(flow, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, store.flow_path)
+    replace_file(tmp, store.flow_path)
     return True
 
 
@@ -1730,6 +1765,13 @@ def cmd_watch(args) -> int:
 
 
 def main() -> int:
+    if IS_WINDOWS:
+        # 출력을 파일 · 다른 프로그램으로 넘길 때 코드 페이지에 없는 글자(━ 등)로 멈추지 않게
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.reconfigure(errors="replace")
+            except (AttributeError, ValueError):
+                pass
     ap = argparse.ArgumentParser(description="flow-tutor 감시 프로그램")
     sub = ap.add_subparsers(dest="cmd", required=True)
 

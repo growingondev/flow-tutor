@@ -8,14 +8,16 @@ AI가 개발하는 동안 **기획 흐름도** 위에 "지금 어디를 만들�
 
 - 지원: **Claude Code**, **Codex CLI**, **Antigravity** (CLI `agy` · 앱, Agent Skills `SKILL.md` 형식)
 - 필요한 것: Python 3 (표준 라이브러리만), 브라우저, 그리고 **로그인된 AI 에이전트 하나** (Claude Code · Codex · Antigravity 중)
-- 지금은 **macOS · 리눅스** 터미널용이다. 윈도우는 아직 지원하지 않는다
+- 운영체제: **macOS · 리눅스 · 윈도우**. 윈도우는 설치 방법이 다르다 ([처음 쓰는 분을 위한 순서](#처음-쓰는-분을-위한-순서)의 「윈도우」 칸). ⚠️ 윈도우는 아직 실제 PC에서 돌려 보지 않았다
 
 > ✅ **1차 구현 완료** — 시작 화면·흐름도 만들기·감시 프로그램·정리 세션·실시간 화면이 Claude Code로 동작한다. Antigravity는 분석 · 정리 세션까지 확인했다. ⚠️ Codex 쪽은 아직 실행해 보지 않았다. [현재 상태](#현재-상태) 참고.
 
 ## 처음 쓰는 분을 위한 순서
 
 개발을 잘 몰라도 이 순서대로만 하면 된다. **0~1은 처음 한 번만**, 2부터는 쓸 때마다 한다.
-아래 `글자 상자` 안의 내용은 **터미널**(맥: 「응용 프로그램 › 유틸리티 › 터미널」)에 한 줄씩 붙여 넣고 Enter를 누르는 명령이다.
+아래 `글자 상자` 안의 내용은 **터미널**에 한 줄씩 붙여 넣고 Enter를 누르는 명령이다.
+- 맥: 「응용 프로그램 › 유틸리티 › 터미널」
+- 윈도우: 시작 메뉴에서 **「PowerShell」** 또는 **「터미널」**. 윈도우에서 맥과 다른 곳은 단계마다 **「윈도우」**로 따로 적었다
 
 ### 0. 미리 준비하기 (처음 한 번)
 
@@ -25,6 +27,8 @@ AI가 개발하는 동안 **기획 흐름도** 위에 "지금 어디를 만들�
 | **git** | GitHub에서 flow-tutor를 내려받는다 | `git --version` → 버전이 나오면 됨 |
 | **AI 에이전트 하나** (Claude Code · Codex · Antigravity 중) | 흐름도와 정리 페이지를 실제로 쓰는 것은 AI다. flow-tutor가 터미널에서 그 AI를 대신 불러 준다 | `claude --version` (또는 `codex --version`, `agy --version`) |
 | **그 에이전트에 로그인** | 로그인이 안 돼 있으면 흐름도 만들기가 실패한다 | 터미널에서 `claude`(또는 `codex`, `agy`)를 한 번 실행해서, 로그인 안내가 나오면 따라 하고 대화가 되는지 본 뒤 닫는다 |
+
+> **윈도우**: Python은 [python.org](https://www.python.org/downloads/)에서 설치하고, 설치 첫 화면에서 **「Add python.exe to PATH」를 체크**한다. 확인은 `py --version`. git은 [git-scm.com](https://git-scm.com/download/win)에서 설치한다 (Claude Code를 윈도우에서 쓰려면 git이 어차피 필요하다).
 
 - **에이전트를 flow-tutor에 따로 「연결」하는 설정은 없다.** API 키도 넣지 않는다. 그 에이전트가 터미널에서 로그인된 상태로 돌아가기만 하면 된다.
 - AI 사용량(토큰)은 **로그인한 그 계정**에서 나간다.
@@ -40,6 +44,14 @@ cd flow-tutor
 - 설치하면 Claude Code · Codex · Antigravity **세 곳에 한 번에** flow-tutor가 연결된다. 에이전트마다 따로 설치하지 않는다.
 - `flow-tutor`라는 짧은 명령도 같이 생긴다.
 - 끝에 「주의: … PATH에 없어요」가 나오면, 그 아래 `export PATH=…` 줄을 안내대로 셸 설정 파일(`~/.zshrc`)에 넣고 **터미널을 새로 연다.** 「이제 프로젝트 폴더에서 'flow-tutor watch' 로 켤 수 있어요」가 나오면 그대로 다음 단계로 가면 된다.
+> **윈도우**: `./install.sh` 대신 PowerShell에서 아래처럼 친다. 윈도우는 처음 받은 스크립트 실행을 막아 두기 때문에, 이번 한 번만 허용하는 `-ExecutionPolicy Bypass`를 붙인다.
+> ```powershell
+> git clone https://github.com/growingondev/flow-tutor.git
+> cd flow-tutor
+> powershell -ExecutionPolicy Bypass -File .\install.ps1
+> ```
+> 「사용자 PATH 에 … 을 넣었어요」가 나오면 **PowerShell 창과 에이전트를 모두 닫고 새로 연다.** 관리자 권한은 필요 없다.
+
 - 설치한 `flow-tutor` 폴더는 지우거나 옮기지 않는다. 설치는 이 폴더를 가리키는 연결이라, 지우면 동작하지 않는다.
 
 ### 2. 프로젝트 폴더에서 켜기 (쓸 때마다)
@@ -50,6 +62,7 @@ flow-tutor watch
 ```
 
 - `cd` 뒤에는 공부하거나 개발할 **프로젝트 폴더의 경로**를 넣는다. (Finder에서 폴더를 터미널 창으로 끌어다 놓으면 경로가 자동으로 들어간다)
+- **윈도우**: 명령은 같다. 경로는 `cd C:\Users\내이름\Documents\my-game`처럼 쓰고, 탐색기 주소창에서 복사해 붙여도 된다
 - 브라우저가 저절로 열린다. 안 열리면 브라우저 주소창에 `127.0.0.1:8765`를 친다.
 - **이 터미널 창은 닫지 않는다.** 이 창이 켜져 있는 동안 화면이 실시간으로 바뀌고 정리 페이지가 만들어진다.
 
@@ -88,7 +101,9 @@ flow-tutor watch
 
 | 증상 | 확인할 것 |
 |---|---|
-| `command not found: flow-tutor` | 1번 끝의 PATH 안내를 했는지, 터미널을 새로 열었는지 |
+| `command not found: flow-tutor` (윈도우: 「flow-tutor 용어가 … 인식되지 않습니다」) | 1번 끝의 PATH 안내를 했는지, 터미널을 새로 열었는지 |
+| 윈도우에서 「이 시스템에서 스크립트를 실행할 수 없으므로…」 | 설치 명령을 `powershell -ExecutionPolicy Bypass -File .\install.ps1` 그대로 쳤는지 |
+| 윈도우에서 「Python 3.9 이상을 찾지 못했어요」 | python.org에서 Python을 설치할 때 「Add python.exe to PATH」를 체크했는지. 설치 후 PowerShell을 새로 열었는지 |
 | 흐름도 만들기가 실패한다 | 0번: 고른 에이전트가 설치돼 있고 터미널에서 로그인돼 있는지. 자세한 기록은 정리 페이지 위치의 `<이름>-data/logs/` |
 | 브라우저 창을 실수로 닫았다 | 2번 터미널이 켜져 있으면 `127.0.0.1:8765`를 다시 연다. 꺼졌어도 `<프로젝트 이름>.html`은 남아 있다 |
 | 「포트 8765을(를) 열지 못함」 | 다른 터미널 창에 `flow-tutor watch`가 이미 켜져 있을 수 있다. 그 창을 쓰거나 Ctrl + C로 끈다. 다른 프로그램이 쓰는 중이면 `flow-tutor watch --port 8766`처럼 번호를 바꾼다 |
@@ -163,6 +178,16 @@ git clone https://github.com/growingondev/flow-tutor.git && cd flow-tutor
 ```
 
 `~/.local/bin`이 PATH에 없으면 설치 끝에 넣을 줄을 알려 준다. 다른 위치에 두려면 `FLOW_TUTOR_BIN=<폴더> ./install.sh`.
+
+윈도우 (PowerShell):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+- 스킬은 심볼릭 링크 대신 **폴더 연결(junction)** 으로 건다 — 관리자 권한 · 개발자 모드가 필요 없다
+- 짧은 명령 두 개를 `%USERPROFILE%\.local\bin`에 만든다: `flow-tutor.cmd`(PowerShell · 명령 프롬프트) · `flow-tutor`(Git Bash — 윈도우 Claude Code가 명령을 실행하는 셸). Python은 `py -3` → `python` 순으로 찾는다
+- 그 폴더가 사용자 PATH에 없으면 넣는다 (새로 연 창부터 적용)
+- 감시 프로그램은 윈도우에서 정리 · 분석 세션 명령의 실제 파일(`codex.cmd`, `claude.exe` 등)을 찾아 실행하고, 주고받는 글자를 UTF-8로 고정한다. Antigravity 프롬프트는 늘 임시 파일로 넘긴다 (명령줄 길이 제한)
+- 아직 실제 윈도우 PC에서 확인하지 않은 것: 설치 스크립트 전체, Codex `--sandbox read-only` · Antigravity `--sandbox`가 윈도우에서도 맥과 같게 막는지, 정리 세션이 시간 초과로 멈출 때 `.cmd`로 실행된 에이전트의 하위 프로세스까지 끝나는지
 
 ## 사용
 
@@ -245,6 +270,7 @@ bin/flow-tutor                   # 짧은 명령
 examples/game-sample/            # 예시 프로젝트 (src/ + .flow-tutor/game-sample-data/flow.json · profile.md)
 docs/structure.svg               # 구조도
 install.sh                       # 스킬 설치 (링크)
+install.ps1                      # 윈도우 스킬 설치 (폴더 연결 junction + flow-tutor.cmd)
 ```
 
 ## 현재 상태

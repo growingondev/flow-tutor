@@ -35,7 +35,7 @@ description: 프로젝트의 기획 문서나 코드로 기능 흐름도를 만�
 ## 2. 개발하는 동안
 
 진행 기록은 **명령으로** 한다. 명령이 `flow.json`을 고치고 형식 · 근거 줄 · 시각까지 확인하므로 파일을 직접 열지 않는다.
-(명령이 없으면 `flow-tutor` 자리에 `python3 <스킬>/scripts/flow_tutor.py`)
+(명령이 없으면 `flow-tutor` 자리에 `python3 <스킬>/scripts/flow_tutor.py`. 윈도우는 `python3` 대신 `py -3` 또는 `python`)
 
 - **작업을 시작할 때**: `flow-tutor start <id>` — 그 노드가 current가 된다 (current는 하나뿐. 끝나지 않은 채 밀려난 노드는 todo로 돌아간다)
 - **노드를 끝냈을 때** (기능 하나가 동작하는 단위. 줄 하나 고칠 때마다 아님):
