@@ -70,7 +70,8 @@ nav .foot button{height:36px;padding:0 10px;border:0;border-radius:8px;backgroun
 nav .foot button:hover{background:#1F2B30}
 .center{flex:1;min-width:0;display:flex;flex-direction:column}
 .toolbar{height:56px;flex:none;padding:0 24px;display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line)}
-.crumb{font-size:13px;color:var(--muted)} .crumb b{color:var(--text)}
+.crumb{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0} .crumb b{color:var(--text)}
+.toolbar>*{flex-shrink:0} .toolbar>.crumb,.toolbar>.spacer{flex-shrink:1} .toolbar{overflow:hidden} .seg button,.focus,.jump{white-space:nowrap}
 .spacer{flex:1}
 .seg{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--surface);border:1px solid var(--line)}
 .seg button{height:32px;padding:0 14px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
@@ -629,34 +630,72 @@ function splitPage(src){ // 한 줄 요약은 제목 아래로 뺀다
 /* ---------------- ERD (표 구조) ---------------- */
 function erdHTML(names, mine){
   // names: 그릴 표들, mine: 강조할 표 → 이름표 글자
+  // 오른쪽 창 너비에 맞춰 한 줄에 놓을 표 수와 표 너비를 정하고, 선은 표 사이 통로(세로) · 줄 사이 틈(가로)으로만 다닌다
   const T = names.map(n => F.tables[n]).filter(Boolean), has = new Set(T.map(t => t.name));
   const refs = []; T.forEach(t => t.cols.forEach(c => { const p = c.ref && c.ref.split(".")[0]; if (p && has.has(p) && p !== t.name && !refs.some(r => r.from === t.name && r.to === p)) refs.push({from: t.name, to: p}); }));
   // 층: 다른 표를 가리키지 않는 표가 맨 위, 가리키는 표는 그 아래
   const lvl = {}; const depth = (n, seen = new Set()) => { if (n in lvl) return lvl[n]; if (seen.has(n)) return 0; seen.add(n);
     const ps = refs.filter(r => r.from === n).map(r => depth(r.to, seen) + 1); return lvl[n] = ps.length ? Math.max(...ps) : 0; };
   T.forEach(t => depth(t.name));
-  const TW = 176, GX = 24, GY = 64, per = 3, hOf = t => 42 + 24*t.cols.length + 10;
-  const rows = []; T.forEach(t => (rows[lvl[t.name]] ||= []).push(t));
-  const lines = []; rows.filter(Boolean).forEach(r => { for (let i = 0; i < r.length; i += per) lines.push(r.slice(i, i + per)); });
-  const boxes = {}; let y = 0;
-  const W = per*TW + (per-1)*GX;
-  for (const row of lines){ const x0 = (W - (row.length*TW + (row.length-1)*GX)) / 2;
-    row.forEach((t, i) => boxes[t.name] = {x: x0 + i*(TW+GX), y, w: TW, h: hOf(t)}); y += Math.max(...row.map(hOf)) + GY; }
-  const H = Math.max(0, y - GY) + 8;
-  // 선: 가리키는 표 위쪽 → 그 표 바로 위 통로 → 가리키는 대상 표 아래쪽 (같은 변에 여러 선이면 나눠 붙인다)
+  // 너비: 오른쪽 창 안쪽 너비 (안 보이면 기본)
+  const pan = $("panel"), avail = Math.max(240, (pan && pan.clientWidth ? pan.clientWidth : 440) - 64 - 4);
+  const longest = Math.max(10, ...T.map(t => Math.max(t.name.length + 6, ...t.cols.map(c => c.name.length + (c.key ? 5 : 0)))));
+  const LANE = 7, GXMIN = 28, TWMIN = 176;
+  const TWWANT = Math.min(300, Math.max(TWMIN, Math.round(longest * 7.8 + 28)));
+  const hOf = t => 42 + 24*t.cols.length + 10;
+  const byLvl = []; T.forEach(t => (byLvl[lvl[t.name]] ||= []).push(t));
+  // 한 줄 표 수(per) · 표 너비(TW)로 배치를 만든다. 통로는 지나가는 선 수만큼 넓어지므로 다 만든 뒤 너비를 재 본다
+  function lay(per, TW){
+    // 칸 정하기: 층마다 per 개씩 줄을 나누고, 줄 안에서는 가운데로 (칸 번호는 정수라 세로 통로가 늘 표 사이에 온다)
+    const lines = []; byLvl.filter(Boolean).forEach(r => { for (let i = 0; i < r.length; i += per) lines.push(r.slice(i, i + per)); });
+    const cell = {}; lines.forEach((row, ri) => { const c0 = Math.floor((per - row.length) / 2); row.forEach((t, i) => cell[t.name] = {row: ri, col: c0 + i}); });
+    // 선마다 통로 고르기: 세로 통로(g: 0 ~ per, 칸 c 의 왼쪽이 g=c), 출발 줄 위 틈, 도착 줄 아래 틈
+    const gutN = Array(per + 1).fill(0), gapTop = {}, gapBot = {}, plan = [];
+    refs.forEach(r => { const A = cell[r.from], B = cell[r.to];
+      if (A.row <= B.row){ plan.push({r, loop: true}); return; }
+      const down = (gapTop[B.row + 1] = (gapTop[B.row + 1] || 0) + 1) - 1;
+      if (A.row === B.row + 1){ plan.push({r, direct: true, down}); return; }   // 바로 아래 줄: 틈 하나로 바로
+      // 도착 표 옆 통로: 출발 표가 오른쪽이면 오른쪽, 왼쪽이면 왼쪽, 같은 칸이면 선이 덜 지나가는 쪽
+      const g = A.col > B.col ? B.col + 1 : A.col < B.col ? B.col : (gutN[B.col] < gutN[B.col + 1] ? B.col : B.col + 1);
+      plan.push({r, g, gl: gutN[g]++, up: (gapBot[A.row] = (gapBot[A.row] || 0) + 1) - 1, down});
+    });
+    // 틈 · 통로 크기: 지나가는 선 수에 맞춰 넓힌다
+    const GX = Math.max(GXMIN, 16 + LANE * Math.max(0, ...gutN));
+    const gapH = i => Math.max(56, 28 + LANE * ((gapTop[i] || 0) + (gapBot[i] || 0)));
+    const rowH = lines.map(row => Math.max(...row.map(hOf)));
+    const rowY = []; let y = 0; lines.forEach((_, i) => { if (i) y += gapH(i); rowY[i] = y; y += rowH[i]; });
+    return {per, TW, lines, cell, gutN, plan, GX, rowH, rowY, W: per*TW + (per + 1)*GX, H: y + 12};
+  }
+  // 창에 들어오는 배치 중: 이름이 잘 보이는 너비(원하는 너비와 최소의 중간 이상)에서 한 줄에 표가 가장 많은 것.
+  // 그런 게 없으면 최소 너비로라도 한 줄에 가장 많이. 그래도 안 들어가면 한 줄에 하나 (가로로 넘침)
+  const maxPer = Math.max(1, Math.floor((avail - GXMIN) / (TWMIN + GXMIN))), okTW = Math.floor((TWWANT + TWMIN) / 2);
+  const widest = per => { for (let TW = TWWANT; TW >= TWMIN; TW -= 8){ const c = lay(per, TW); if (c.W <= avail) return c; } return null; };
+  const fits = []; for (let per = maxPer; per >= 1; per--){ const c = widest(per); if (c) fits.push(c); }
+  const L = fits.find(c => c.TW >= okTW) || fits[0] || lay(1, TWMIN);
+  const {per, TW, cell, gutN, plan, GX, rowH, rowY, W, H} = L;
+  const colX = c => GX + c*(TW + GX), gutX = (g, k) => colX(g) - GX/2 + (k - (gutN[g] - 1)/2) * LANE;
+  const boxes = {}; T.forEach(t => { const c = cell[t.name]; boxes[t.name] = {x: colX(c.col), y: rowY[c.row], w: TW, h: hOf(t)}; });
+  // 같은 변에 여러 선이면 나눠 붙인다
   const outN = {}, inN = {}, outI = {}, inI = {};
   refs.forEach(r => { outN[r.from] = (outN[r.from] || 0) + 1; inN[r.to] = (inN[r.to] || 0) + 1; });
-  const ordered = refs.slice().sort((a, b) => boxes[a.to].x - boxes[b.to].x);
-  let lane = {};
-  const paths = ordered.map(r => { const A = boxes[r.from], B = boxes[r.to];
-    const ax = A.x + A.w * (((outI[r.from] = (outI[r.from] || 0) + 1)) / (outN[r.from] + 1)), bx = B.x + B.w * (((inI[r.to] = (inI[r.to] || 0) + 1)) / (inN[r.to] + 1));
-    const k = A.y; lane[k] = (lane[k] || 0) + 1; const my = A.y - 14 - 9 * (lane[k] - 1);
+  plan.sort((p, q) => (p.g ?? -1) - (q.g ?? -1) || boxes[p.r.to].x - boxes[q.r.to].x);
+  const paths = plan.map(p => { const r = p.r, A = boxes[r.from], B = boxes[r.to];
+    const ax = A.x + A.w * ((outI[r.from] = (outI[r.from] || 0) + 1) / (outN[r.from] + 1)), bx = B.x + B.w * ((inI[r.to] = (inI[r.to] || 0) + 1) / (inN[r.to] + 1));
     const by = B.y + B.h;
-    const pts = A.y > by ? [[ax, A.y], [ax, my], [bx, my], [bx, by + 2]] : [[A.x, A.y + 20], [A.x - 12, A.y + 20], [A.x - 12, by + 14], [bx, by + 14], [bx, by + 2]];
-    return `<path d="M${pts.map(p => p.join(",")).join(" L")}" marker-end="url(#erdah)"><title>${esc(r.from)} → ${esc(r.to)}</title></path>`; });
-  let h = `<div class="erd" style="width:${W}px;height:${H}px"><svg class="edges" width="${W}" height="${H}"><defs><marker id="erdah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7FB2FF"/></marker></defs><g style="stroke:#4F6A86">${paths.join("")}</g></svg>`;
+    let pts;
+    if (p.loop) pts = [[A.x, A.y + 20], [A.x - GX/2 + 4, A.y + 20], [A.x - GX/2 + 4, by + 14], [bx, by + 14], [bx, by + 2]];
+    else {
+      const rb = cell[r.to].row;
+      const yUp = A.y - 14 - LANE * p.up;                                   // 출발 표 바로 위 틈 (아래에서 위로 쌓음)
+      const yDn = rowY[rb] + rowH[rb] + 14 + LANE * p.down;                 // 도착 줄 바로 아래 틈 (위에서 아래로 쌓음)
+      const gx = p.direct ? 0 : gutX(p.g, p.gl);
+      pts = p.direct ? [[ax, A.y], [ax, yDn], [bx, yDn], [bx, by + 2]]
+        : [[ax, A.y], [ax, yUp], [gx, yUp], [gx, yDn], [bx, yDn], [bx, by + 2]];
+    }
+    return `<path d="M${pts.map(q => q.map(v => Math.round(v*10)/10).join(",")).join(" L")}" marker-end="url(#erdah)"><title>${esc(r.from)} → ${esc(r.to)}</title></path>`; });
+  let h = `<div class="erd" style="width:${W}px;height:${H}px;--tw:${TW}px"><svg class="edges" width="${W}" height="${H}"><defs><marker id="erdah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7FB2FF"/></marker></defs><g style="stroke:#4F6A86">${paths.join("")}</g></svg>`;
   for (const t of T){ const b = boxes[t.name], tag = mine[t.name], owner = F.byId[t.owner];
-    h += `<div class="tbl${tag ? " mine" : ""}" style="left:${b.x}px;top:${b.y}px"${tag ? "" : ` data-go="${esc(t.owner)}" title="${esc(owner.label)} 노드로 이동"`}><div class="th"><span title="${esc(t.note || t.name)}">${esc(t.name)}</span><small>${esc(tag || "다른 노드")}</small></div>${t.cols.map(c => `<div class="r" title="${esc([c.note, c.ref && "→ " + c.ref].filter(Boolean).join(" "))}"><span>${esc(c.name)}</span>${c.key ? `<b class="${/PK/.test(c.key) ? "pk" : "fk"}">${esc(c.key)}</b>` : ""}</div>`).join("")}<div style="height:10px"></div></div>`; }
+    h += `<div class="tbl${tag ? " mine" : ""}" style="left:${b.x}px;top:${b.y}px;width:${TW}px"${tag ? "" : ` data-go="${esc(t.owner)}" title="${esc(owner.label)} 노드로 이동"`}><div class="th"><span title="${esc(t.note || t.name)}">${esc(t.name)}</span><small>${esc(tag || "다른 노드")}</small></div>${t.cols.map(c => `<div class="r" title="${esc([c.note, c.ref && "→ " + c.ref].filter(Boolean).join(" "))}"><span>${esc(c.name)}</span>${c.key ? `<b class="${/PK/.test(c.key) ? "pk" : "fk"}">${esc(c.key)}</b>` : ""}</div>`).join("")}<div style="height:10px"></div></div>`; }
   return h + `</div>`;
 }
 const ERD_LEG = `<span class="erdleg"><span><b class="pk">PK</b> 기본 키</span><span><b class="fk">FK</b> 다른 표를 가리킴 (화살표 쪽)</span></span>`;
