@@ -78,7 +78,14 @@ nav .foot button:hover{background:#1F2B30}
 .seg button:disabled{opacity:.4;cursor:default}
 .focus{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)} .focus input{accent-color:var(--neon);width:16px;height:16px}
 .jump{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--neon);background:rgba(184,255,60,.06);color:var(--neon);font-size:13px;font-weight:600}
-.canvas{flex:1;min-height:0;overflow:auto;position:relative}
+.canvas{flex:1;min-height:0;overflow:auto;position:relative;cursor:grab}
+.canvas.panning,.canvas.panning *{cursor:grabbing!important;user-select:none}
+.canvas .mm,.canvas .mm *{cursor:pointer}
+/* 흐름도 ↔ 오른쪽 창 경계: 끌어서 너비 바꾸기 */
+.split{width:9px;margin:0 -4px;flex:none;position:relative;z-index:6;cursor:col-resize;touch-action:none;outline:none}
+.split::after{content:"";position:absolute;left:4px;top:0;bottom:0;width:1px;background:transparent;transition:background-color .15s,box-shadow .15s}
+.split:hover::after,.split:focus-visible::after,.split.on::after{background:var(--neon);box-shadow:0 0 6px rgba(184,255,60,.45)}
+body.resizing,body.resizing *{cursor:col-resize!important;user-select:none}
 .stage{position:relative;transform-origin:0 0}
 .lane{position:absolute;border-radius:14px;box-shadow:inset 0 0 0 1px #1A242A}
 .lane span{position:absolute;left:16px;top:16px;font-size:13px;font-weight:600;color:var(--muted)}
@@ -315,6 +322,7 @@ textarea.inp{height:auto;padding:12px 14px;line-height:22px;resize:vertical}
         <div class="mm hidden" id="mm"><div class="map" id="mmap" title="누르면 그 자리로 이동"></div><div class="z"><button data-z="-" aria-label="축소">−</button><button data-z="1" id="zl">100%</button><button data-z="+" aria-label="확대">+</button><button data-z="fit">전체 맞춤</button></div></div>
       </div>
     </div>
+    <div class="split" id="split" role="separator" aria-orientation="vertical" aria-controls="panel" aria-label="흐름도와 오른쪽 창 사이 경계 (끌거나 ← → 키로 너비 조절, 두 번 눌러 원래대로)" tabindex="0" title="끌어서 너비 조절 · 두 번 눌러 원래대로"></div>
     <aside class="panel" id="panel"></aside>
   </div>
 </div>
@@ -667,6 +675,7 @@ let panelFor = null;
 function renderPanel(){
   const p = $("panel"), keep = panelFor === (ST.erdOpen ? "#erd" : ST.sel) ? (p.querySelector(".pscroll") || {}).scrollTop : 0;
   p.classList.remove("wide");
+  applyPanelW();
   if (ST.erdOpen){
     panelFor = "#erd"; p.classList.add("wide");
     const names = Object.keys(F.tables);
@@ -865,9 +874,89 @@ $("jump").onclick = () => { const cur = F.nodes.find(n => n.status === "current"
 $("open-erd").onclick = () => { ST.erdOpen = true; renderPanel(); saveHash(); };
 document.querySelectorAll(".z button").forEach(b => b.onclick = () => { const z = b.dataset.z; ST.zoom = z === "+" ? Math.min(1.5, ST.zoom + .1) : z === "-" ? Math.max(.4, ST.zoom - .1) : z === "fit" ? fitZoom(FULL.W) : 1; render(); });
 $("canvas").addEventListener("scroll", syncMini);
+
+/* ---------------- 흐름도 끌어서 움직이기 ---------------- */
+// 마우스 · 펜만 (터치는 원래 스크롤). 4px 넘게 움직이면 끌기로 보고, 그때 나는 클릭(노드 열기)은 막는다
+(() => {
+  const c = $("canvas"); let d = null, eat = false;
+  c.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0 || ev.pointerType === "touch" || ev.target.closest(".mm, input, textarea, select")) return;
+    d = {id: ev.pointerId, x: ev.clientX, y: ev.clientY, sl: c.scrollLeft, st: c.scrollTop, moved: false};
+  });
+  c.addEventListener("pointermove", ev => {
+    if (!d || ev.pointerId !== d.id) return;
+    const dx = ev.clientX - d.x, dy = ev.clientY - d.y;
+    if (!d.moved){
+      if (Math.hypot(dx, dy) < 4) return;
+      d.moved = true; c.classList.add("panning");
+      try { c.setPointerCapture(d.id); } catch (e) {}
+    }
+    c.scrollLeft = d.sl - dx; c.scrollTop = d.st - dy;
+    ev.preventDefault();
+  });
+  const end = ev => {
+    if (!d || ev.pointerId !== d.id) return;
+    if (d.moved){ eat = true; setTimeout(() => { eat = false; }, 0); }
+    c.classList.remove("panning"); d = null;
+  };
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  c.addEventListener("click", ev => { if (eat){ ev.stopPropagation(); ev.preventDefault(); eat = false; } }, true);
+  c.addEventListener("dragstart", ev => ev.preventDefault());
+})();
+
+/* ---------------- 오른쪽 창 너비 (정리 페이지 · ERD 따로 기억) ---------------- */
+const PANEL_DEF = {page: 440, erd: 640}, PANEL_MIN = 320, CENTER_MIN = 360, PW_KEY = "flow-tutor.panelW";
+let PANEL_W = {};
+try { PANEL_W = JSON.parse(localStorage.getItem(PW_KEY) || "{}") || {}; } catch (e) {}
+const panelKind = () => ST.erdOpen ? "erd" : "page";
+function panelMax(){
+  const nav = document.querySelector(".main > nav");
+  return Math.max(PANEL_MIN, $("app").clientWidth - (nav ? nav.offsetWidth : 0) - CENTER_MIN);
+}
+const clampW = w => Math.round(Math.min(panelMax(), Math.max(PANEL_MIN, w)));
+function applyPanelW(){
+  const k = panelKind(), w = PANEL_W[k] ? clampW(PANEL_W[k]) : null;
+  $("panel").style.width = w ? w + "px" : "";          // 없으면 CSS 기본값 (440 · ERD 640)
+  const sp = $("split");
+  sp.setAttribute("aria-valuemin", PANEL_MIN); sp.setAttribute("aria-valuemax", panelMax());
+  sp.setAttribute("aria-valuenow", Math.round($("panel").getBoundingClientRect().width) || PANEL_DEF[k]);
+}
+function savePanelW(w){
+  if (w === null) delete PANEL_W[panelKind()]; else PANEL_W[panelKind()] = clampW(w);
+  try { localStorage.setItem(PW_KEY, JSON.stringify(PANEL_W)); } catch (e) {}
+  applyPanelW();
+  if (S && S.flow) render();                              // 구역 지도 · 노드 흐름은 너비에 맞춰 다시 맞춤
+}
+(() => {
+  const sp = $("split"); let d = null;
+  sp.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0) return;
+    d = {id: ev.pointerId, x: ev.clientX, w: $("panel").getBoundingClientRect().width};
+    sp.setPointerCapture(ev.pointerId); sp.classList.add("on"); document.body.classList.add("resizing");
+    ev.preventDefault();
+  });
+  sp.addEventListener("pointermove", ev => {
+    if (!d || ev.pointerId !== d.id) return;
+    $("panel").style.width = clampW(d.w + (d.x - ev.clientX)) + "px";   // 경계를 왼쪽으로 끌면 오른쪽 창이 넓어짐
+  });
+  const end = ev => {
+    if (!d || ev.pointerId !== d.id) return;
+    const moved = Math.abs(ev.clientX - d.x) >= 2, w = $("panel").getBoundingClientRect().width;
+    d = null; sp.classList.remove("on"); document.body.classList.remove("resizing");
+    if (moved) savePanelW(w);
+  };
+  sp.addEventListener("pointerup", end); sp.addEventListener("pointercancel", end);
+  sp.addEventListener("dblclick", () => savePanelW(null));
+  sp.addEventListener("keydown", ev => {
+    const step = ev.shiftKey ? 80 : 20, w = $("panel").getBoundingClientRect().width;
+    if (ev.key === "ArrowLeft"){ savePanelW(w + step); ev.preventDefault(); }
+    else if (ev.key === "ArrowRight"){ savePanelW(w - step); ev.preventDefault(); }
+    else if (ev.key === "Enter" || ev.key === "Home"){ savePanelW(null); ev.preventDefault(); }
+  });
+})();
 $("mmap").addEventListener("click", ev => { const r = $("mmap").getBoundingClientRect(), c = $("canvas");
   c.scrollLeft = ((ev.clientX - r.left - 10) / 200 * FULL.W) * ST.zoom - c.clientWidth/2; c.scrollTop = ((ev.clientY - r.top - 10) / 130 * FULL.H) * ST.zoom - c.clientHeight/2; });
-window.addEventListener("resize", () => S && S.flow && render());
+window.addEventListener("resize", () => { applyPanelW(); if (S && S.flow) render(); });
 
 
 /* ---------------- 시작 화면 · 흐름도 만드는 중 · 초안 확인 ---------------- */
